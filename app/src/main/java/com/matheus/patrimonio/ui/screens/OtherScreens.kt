@@ -1,6 +1,15 @@
 package com.matheus.patrimonio.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Savings
+import com.matheus.patrimonio.domain.SourceGroup
+import com.matheus.patrimonio.domain.SourceGroups
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -215,66 +224,123 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
 fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val d = ui.dashboard
     val hide = ui.local.hideValues
-    var drafts by remember(ui.local.items) { mutableStateOf(draftsFrom(ui.local.items)) }
-    ScreenScaffold("Contas e caixinhas", onBack) {
+    ScreenScaffold("Contas", onBack) {
+        if (d == null) {
+            Text(
+                "Atualize para ver suas contas.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp),
+            )
+            return@ScreenScaffold
+        }
+        val groups = SourceGroups.group(d.sources, d.cdiAnnual)
+        groups.groupBy { it.institution }.forEach { (inst, list) ->
+            val money = list.flatMap { it.members }.filter { it.source.kind != SourceKind.CREDIT_CARD }
+            val inReserve = money.filter { it.inReserve }.sumOf { it.source.balance }
+            val yieldMonth = money.sumOf { it.monthYield }
+            val card = list.flatMap { it.members }.filter { it.source.kind == SourceKind.CREDIT_CARD }
+            SectionCard(inst, Icons.Filled.AccountBalance) {
+                Text("Na reserva", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(Fmt.money(inReserve, hide), style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Rende ~${Fmt.signed(yieldMonth, hide)} no mês" +
+                        if (card.isNotEmpty()) " · cartão ${Fmt.money(card.sumOf { kotlin.math.abs(it.source.balance) }, hide)}" else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                list.forEach { g -> GroupRow(g, ui, vm, hide) }
+            }
+        }
         Text(
-            "Escolha o que conta como reserva e, se quiser, ajuste o rendimento em % do CDI (ex.: caixinha 100).",
+            "Toque num grupo para ver cada aplicação. O interruptor tira ou põe o grupo inteiro na reserva. " +
+                "Conexões com os bancos ficam em Ajustes.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
         )
-        d?.sources?.groupBy { it.source.institution }?.forEach { (inst, list) ->
-            SectionCard(inst) {
-                list.forEachIndexed { i, v ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
-                    val s = v.source
-                    val kind = when (s.kind) {
-                        SourceKind.CHECKING -> "Conta"
-                        SourceKind.SAVINGS -> "Poupança/caixinha"
-                        SourceKind.INVESTMENT -> "Investimento"
-                        SourceKind.CREDIT_CARD -> "Cartão"
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(s.name, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "$kind · ${Fmt.money(s.balance, hide)}" +
-                                    if (s.kind != SourceKind.CREDIT_CARD) " · ${Fmt.pct(v.monthlyRate)} a.m." else "",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (s.kind != SourceKind.CREDIT_CARD) {
-                            Switch(checked = v.inReserve, onCheckedChange = { vm.setSourcePref(s.id, include = it) })
-                        }
-                    }
-                    if (s.kind != SourceKind.CREDIT_CARD) {
-                        var cdi by remember(s.id) { mutableStateOf(ui.local.sourcePrefs[s.id]?.cdiPercent?.toString() ?: "") }
-                        OutlinedTextField(
-                            cdi,
-                            { t ->
-                                cdi = t
-                                val parsed = t.replace(",", ".").toDoubleOrNull()
-                                if (t.isBlank()) vm.setSourcePref(s.id, clearCdi = true)
-                                else if (parsed != null) vm.setSourcePref(s.id, cdiPercent = parsed)
-                            },
-                            label = { Text("% do CDI (opcional)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        ErrorText(ui)
+    }
+}
+
+@Composable
+private fun GroupRow(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boolean) {
+    var open by remember(g.key) { mutableStateOf(false) }
+    val isCard = g.members.all { it.source.kind == SourceKind.CREDIT_CARD }
+    val icon = when {
+        isCard -> Icons.Filled.CreditCard
+        g.cdiPercent != null -> Icons.Filled.Savings
+        else -> Icons.Filled.AccountBalanceWallet
+    }
+    val multi = g.members.size > 1
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = multi || !isCard) { open = !open }
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(g.title, style = MaterialTheme.typography.bodyLarge)
+            val sub = buildList {
+                if (multi) add("${g.members.size} aplicações")
+                if (!isCard && g.cdiPercent == null) g.members.firstOrNull()?.let { if (it.monthlyRate > 0) add("${Fmt.pct(it.monthlyRate)} a.m.") }
+                if (!isCard && g.inReserveCount in 1 until g.members.size) add("${g.inReserveCount} na reserva")
+            }.joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            if (isCard) Fmt.signed(-g.members.sumOf { kotlin.math.abs(it.source.balance) }, hide) else Fmt.money(g.total, hide),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (isCard) Negative else Color.Unspecified,
+        )
+        if (!isCard) {
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = g.inReserveCount > 0,
+                onCheckedChange = { on -> g.members.forEach { vm.setSourcePref(it.source.id, include = on) } },
+            )
+        }
+    }
+    if (open && !isCard) {
+        Column(Modifier.padding(start = 34.dp, bottom = 12.dp)) {
+            CdiField(
+                key = g.key,
+                initial = g.members.mapNotNull { ui.local.sourcePrefs[it.source.id]?.cdiPercent }.distinct().singleOrNull(),
+                label = if (multi) "% do CDI do grupo (opcional)" else "% do CDI (opcional)",
+            ) { v -> g.members.forEach { m -> if (v == null) vm.setSourcePref(m.source.id, clearCdi = true) else vm.setSourcePref(m.source.id, cdiPercent = v) } }
+            if (multi) {
+                Spacer(Modifier.height(6.dp))
+                g.members.forEach { m ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${Fmt.money(m.source.balance, hide)}  ·  ${Fmt.pct(m.monthlyRate)} a.m.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
                         )
+                        Switch(checked = m.inReserve, onCheckedChange = { vm.setSourcePref(m.source.id, include = it) })
                     }
                 }
             }
         }
-        SectionCard("Bancos conectados") {
-            ItemsEditor(drafts, { drafts = it })
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.updateItems(drafts) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
-                OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
-            }
-        }
-        ErrorText(ui)
     }
+}
+
+@Composable
+private fun CdiField(key: String, initial: Double?, label: String, onChange: (Double?) -> Unit) {
+    var text by remember(key) { mutableStateOf(initial?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "") }
+    OutlinedTextField(
+        text,
+        { t ->
+            text = t
+            val parsed = t.replace(",", ".").toDoubleOrNull()
+            if (t.isBlank()) onChange(null) else if (parsed != null) onChange(parsed)
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 // ---------------------------------------------------------------- Ajustes
@@ -287,7 +353,28 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var confirmWipe by remember { mutableStateOf(false) }
     var salary by remember { mutableStateOf(ui.local.salary?.let { String.format(Fmt.BR, "%.2f", it) } ?: "") }
     var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
+    var drafts by remember(ui.local.items) { mutableStateOf(draftsFrom(ui.local.items)) }
     ScreenScaffold("Ajustes", onBack) {
+        SectionCard("Conexões com bancos", Icons.Filled.Link) {
+            ui.local.lastSync?.items?.takeIf { it.isNotEmpty() }?.let { infos ->
+                infos.forEach { info ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(info.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            "atualizado ${Fmt.ago(info.lastUpdatedAt)}" + (info.status?.takeIf { it != "UPDATED" }?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            ItemsEditor(drafts, { drafts = it })
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.updateItems(drafts) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
+                OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
+            }
+        }
         SectionCard("Salário") {
             Text(
                 "Valor líquido que cai na conta e o dia em que costuma cair. Extras eu identifico sozinho no extrato " +
