@@ -1,0 +1,9 @@
+<resources>
+    <color name="nu_purple">#820AD1</color>
+
+    <style name="Theme.Patrimonio" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nu_purple</item>
+        <item name="android:statusBarColor">@color/nu_purple</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,288 @@
+package com.matheus.patrimonio.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.matheus.patrimonio.domain.Dashboard
+import com.matheus.patrimonio.ui.Screen
+import com.matheus.patrimonio.ui.UiState
+import com.matheus.patrimonio.ui.components.Fmt
+import com.matheus.patrimonio.ui.components.LineChart
+import com.matheus.patrimonio.ui.components.ProgressBar
+import com.matheus.patrimonio.ui.components.QuickAction
+import com.matheus.patrimonio.ui.components.SectionCard
+import com.matheus.patrimonio.ui.components.SpendBars
+import com.matheus.patrimonio.ui.components.StatRow
+import com.matheus.patrimonio.ui.theme.MoneyBig
+import com.matheus.patrimonio.ui.theme.Negative
+import com.matheus.patrimonio.ui.theme.NuPurple
+import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.Positive
+import com.matheus.patrimonio.ui.theme.Warning
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    ui: UiState,
+    onRefresh: () -> Unit,
+    onToggleHide: () -> Unit,
+    onNavigate: (Screen) -> Unit,
+    onDismissError: () -> Unit,
+) {
+    val d = ui.dashboard
+    val hide = ui.local.hideValues
+    PullToRefreshBox(
+        isRefreshing = ui.syncing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+    ) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            item { Header(ui, d, hide, onToggleHide, onRefresh) }
+            item {
+                LazyRow(
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    item { QuickAction(Icons.Filled.Flag, "Metas") { onNavigate(Screen.GOALS) } }
+                    item { QuickAction(Icons.Filled.AccountBalance, "Contas") { onNavigate(Screen.SOURCES) } }
+                    item { QuickAction(Icons.Filled.Refresh, "Atualizar") { onRefresh() } }
+                    item { QuickAction(Icons.Filled.Settings, "Ajustes") { onNavigate(Screen.SETTINGS) } }
+                }
+            }
+            ui.error?.let { err -> item { Banner(err, Negative, onDismissError) } }
+            d?.let { dash ->
+                ui.local.lastSync?.warnings?.forEach { w -> item { Banner(w, Warning, null) } }
+                item { ReserveCard(dash, hide) }
+                item { CardSpendCard(dash, hide) }
+                item { EndOfMonthCard(dash, hide) }
+                item { GoalsCard(dash, hide) { onNavigate(Screen.GOALS) } }
+                item { Footnote(dash) }
+            } ?: item {
+                Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                    if (ui.syncing) CircularProgressIndicator()
+                    else Text("Puxe para baixo para buscar seus dados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item { Spacer(Modifier.navigationBarsPadding().height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -> Unit, onRefresh: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Olá 👋", color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onToggleHide) {
+                Icon(if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Ocultar valores", tint = Color.White)
+            }
+            IconButton(onClick = onRefresh, enabled = !ui.syncing) {
+                if (ui.syncing) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Refresh, "Atualizar", tint = Color.White)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Patrimônio real", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+        Text(d?.let { Fmt.money(it.realNetWorth, hide) } ?: "—", color = Color.White, style = MoneyBig)
+        if (d != null) {
+            Text(
+                "Reserva ${Fmt.money(d.reserve, hide)} − cartão ${Fmt.money(d.cardCommitted, hide)}",
+                color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        val status = when {
+            ui.syncing -> ui.syncStep ?: "Atualizando…"
+            ui.local.lastSync != null -> {
+                val s = ui.local.lastSync!!
+                val banks = s.items.joinToString(" · ") { "${it.name} ${Fmt.ago(it.lastUpdatedAt)}" }
+                "Sincronizado ${Fmt.ago(s.fetchedAt)}" + if (banks.isNotBlank()) " — bancos: $banks" else ""
+            }
+            else -> "Ainda sem dados"
+        }
+        Surface(color = Color.White.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
+            Text(status, color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = color.copy(alpha = 0.12f),
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.WarningAmber, null, tint = color, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+            if (onDismiss != null) TextButton(onClick = onDismiss) { Text("OK") }
+        }
+    }
+}
+
+@Composable
+private fun ReserveCard(d: Dashboard, hide: Boolean) {
+    SectionCard("Reserva", Icons.Filled.Savings) {
+        Text(Fmt.money(d.reserve, hide), style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Rende ~${Fmt.pct(d.monthlyYieldRate)} a.m. · ${Fmt.pct(d.annualYieldRate, 1)} a.a. (bruto)",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        StatRow("Rendimento previsto no mês", Fmt.signed(d.monthYieldEstimate, hide), Positive)
+        StatRow("Rendido até hoje", Fmt.signed(d.monthYieldToDate, hide), Positive, hint = "dia ${d.today.dayOfMonth} de ${d.today.lengthOfMonth()}")
+        d.currentMonthChange?.let { StatRow("Variação da reserva no mês", Fmt.signed(it, hide), if (it >= 0) Positive else Negative, hint = "inclui aportes e resgates") }
+        StatRow(
+            "Crescimento médio mensal",
+            d.avgMonthlyGrowthRate?.let { Fmt.signedPct(it) } ?: "coletando…",
+            d.avgMonthlyGrowthRate?.let { if (it >= 0) Positive else Negative } ?: Color.Unspecified,
+            hint = d.avgMonthlyIncrease?.let { "${Fmt.signed(it, hide)} por mês, em média" },
+        )
+        if (d.reserveHistory.size >= 2) {
+            Spacer(Modifier.height(14.dp))
+            LineChart(
+                values = d.reserveHistory.map { it.value },
+                labels = d.reserveHistory.map { Fmt.month(it.month) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CardSpendCard(d: Dashboard, hide: Boolean) {
+    SectionCard("Cartão de crédito", Icons.Filled.CreditCard) {
+        Text("Gasto em ${Fmt.monthYear(java.time.YearMonth.from(d.today)).lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Fmt.money(d.spentThisMonth, hide), style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(12.dp))
+        StatRow("Esperado até o fim do mês", Fmt.money(d.projectedMonthSpend, hide), hint = "no ritmo atual + seu histórico")
+        StatRow("Média mensal (6 meses)", d.avgMonthlySpend?.let { Fmt.money(it, hide) } ?: "—")
+        d.avgMonthlySpend?.takeIf { it > 0 }?.let { avg ->
+            val diff = d.projectedMonthSpend / avg - 1
+            StatRow("Projeção vs. média", Fmt.signedPct(diff), if (diff <= 0) Positive else Negative)
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+        StatRow("Fatura atual", Fmt.money(d.cardBill, hide))
+        StatRow("Comprometido total", Fmt.money(d.cardCommitted, hide), hint = "limite usado, inclui parcelas futuras")
+        d.cards.forEach { c ->
+            Text(
+                "${c.institution} · fecha ${Fmt.shortDate(c.closeDate)} · vence ${Fmt.shortDate(c.dueDate)}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (d.spendHistory.size >= 2) {
+            Spacer(Modifier.height(14.dp))
+            SpendBars(
+                values = d.spendHistory.map { it.value },
+                labels = d.spendHistory.map { Fmt.month(it.month) },
+                projectedLast = d.projectedMonthSpend,
+                average = d.avgMonthlySpend,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EndOfMonthCard(d: Dashboard, hide: Boolean) {
+    SectionCard("Até o fim do mês", Icons.Filled.CalendarMonth) {
+        StatRow("Reserva esperada", Fmt.money(d.projectedReserveEom, hide), hint = "saldo atual + rendimento restante")
+        StatRow(
+            "Patrimônio real esperado",
+            Fmt.money(d.projectedRealNetWorthEom, hide),
+            if (d.projectedRealNetWorthEom >= d.realNetWorth) Positive else Negative,
+            hint = "descontando o gasto previsto no cartão",
+        )
+        StatRow("Variação esperada", Fmt.signed(d.projectedRealNetWorthEom - d.realNetWorth, hide))
+    }
+}
+
+@Composable
+private fun GoalsCard(d: Dashboard, hide: Boolean, onOpen: () -> Unit) {
+    SectionCard("Metas", Icons.AutoMirrored.Filled.TrendingUp) {
+        if (d.goals.isEmpty()) {
+            Text("Crie uma meta para ver em quanto tempo você chega lá.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        d.goals.forEach { g ->
+            val m = g.months
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(g.goal.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(Fmt.money(g.goal.target, hide), style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.height(6.dp))
+            ProgressBar(g.progress.toFloat())
+            Text(
+                when {
+                    m == null -> "No ritmo atual, não alcança. Faltam ${Fmt.money(g.missing, hide)}."
+                    m <= 0.0 -> "Meta alcançada 🎉"
+                    else -> "${Fmt.pct(g.progress, 0)} · em ~${Fmt.months(m)} (${g.eta?.let { Fmt.month(it) + "/" + it.year } ?: ""})"
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+        }
+        TextButton(onClick = onOpen) { Text("Gerenciar metas") }
+    }
+}
+
+@Composable
+private fun Footnote(d: Dashboard) {
+    Text(
+        "CDI ${Fmt.pct(d.cdiAnnual / 100, 2)} a.a. " + (if (d.cdiFromBcb) "(Banco Central, hoje)" else "(valor manual)") +
+            ". Rendimentos são estimativas brutas a partir das taxas de cada aplicação. " +
+            "Crescimento usa fotos diárias da reserva salvas no aparelho e reconstrói meses anteriores pelo extrato.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+    )
+}

@@ -1,0 +1,194 @@
+package com.matheus.patrimonio.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.matheus.patrimonio.data.LocalStore
+import com.matheus.patrimonio.data.SyncService
+import com.matheus.patrimonio.domain.Credentials
+import com.matheus.patrimonio.domain.Dashboard
+import com.matheus.patrimonio.domain.FinanceCalculator
+import com.matheus.patrimonio.domain.Goal
+import com.matheus.patrimonio.domain.ItemRef
+import com.matheus.patrimonio.domain.LocalState
+import com.matheus.patrimonio.domain.Snapshot
+import com.matheus.patrimonio.domain.SourcePref
+import com.matheus.patrimonio.domain.ZONE
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+enum class Screen { HOME, GOALS, SOURCES, SETTINGS }
+
+data class UiState(
+    val loading: Boolean = true,
+    val hasCredentials: Boolean = false,
+    val local: LocalState = LocalState(),
+    val dashboard: Dashboard? = null,
+    val syncing: Boolean = false,
+    val syncStep: String? = null,
+    val error: String? = null,
+    val screen: Screen = Screen.HOME,
+)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = LocalStore(app)
+    private val _ui = MutableStateFlow(UiState())
+    val ui: StateFlow<UiState> = _ui.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val (creds, state) = withContext(Dispatchers.IO) { store.loadCredentials() to store.loadState() }
+            _ui.update { it.copy(loading = false, hasCredentials = creds != null, local = state, dashboard = compute(state)) }
+        }
+    }
+
+    private fun compute(s: LocalState): Dashboard? =
+        s.lastSync?.let { runCatching { FinanceCalculator.compute(it, s, LocalDate.now(ZONE)) }.getOrNull() }
+
+    private fun mutate(block: (LocalState) -> LocalState) {
+        val next = block(_ui.value.local)
+        _ui.update { it.copy(local = next, dashboard = compute(next)) }
+        viewModelScope.launch(Dispatchers.IO) { store.saveState(next) }
+    }
+
+    fun go(screen: Screen) = _ui.update { it.copy(screen = screen) }
+    fun dismissError() = _ui.update { it.copy(error = null) }
+
+    /** Aceita um item por linha: "uuid" ou "Apelido | uuid" (em qualquer ordem). */
+    fun parseItems(text: String): List<ItemRef> {
+        val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+        return text.lines().mapNotNull { line ->
+            val id = uuid.find(line)?.value ?: return@mapNotNull null
+            val label = line.replace(id, "").replace("|", " ").replace(";", " ").replace(":", " ").trim()
+            ItemRef(id.lowercase(), label)
+        }.distinctBy { it.id }
+    }
+
+    fun itemsAsText(items: List<ItemRef>) =
+        items.joinToString("\n") { if (it.label.isBlank()) it.id else "${it.label} | ${it.id}" }
+
+    fun saveSetup(clientId: String, clientSecret: String, itemsText: String) {
+        val items = parseItems(itemsText)
+        if (clientId.isBlank() || clientSecret.isBlank()) {
+            _ui.update { it.copy(error = "Preencha Client ID e Client Secret.") }; return
+        }
+        if (items.isEmpty()) {
+            _ui.update { it.copy(error = "Informe ao menos um Item ID (formato UUID).") }; return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(syncing = true, syncStep = "Validando credenciais…", error = null) }
+            val creds = Credentials(clientId.trim(), clientSecret.trim())
+            val ok = runCatching { SyncService.testCredentials(creds) }
+            if (ok.isFailure) {
+                _ui.update { it.copy(syncing = false, syncStep = null, error = ok.exceptionOrNull()?.message ?: "Falha ao validar.") }
+                return@launch
+            }
+            withContext(Dispatchers.IO) { store.saveCredentials(creds) }
+            _ui.update { it.copy(hasCredentials = true, syncing = false) }
+            mutate { it.copy(items = items) }
+            refresh(force = true)
+        }
+    }
+
+    fun updateItems(itemsText: String) {
+        val items = parseItems(itemsText)
+        if (items.isEmpty()) {
+            _ui.update { it.copy(error = "Nenhum Item ID válido encontrado.") }; return
+        }
+        mutate { it.copy(items = items) }
+        refresh(force = true)
+    }
+
+    fun updateCredentials(clientId: String, clientSecret: String) {
+        viewModelScope.launch {
+            val creds = Credentials(clientId.trim(), clientSecret.trim())
+            val ok = runCatching { SyncService.testCredentials(creds) }
+            if (ok.isFailure) {
+                _ui.update { it.copy(error = ok.exceptionOrNull()?.message) }
+                return@launch
+            }
+            withContext(Dispatchers.IO) { store.saveCredentials(creds) }
+            refresh(force = true)
+        }
+    }
+
+    /** Ao abrir o app: busca dados e pede atualização ao banco se o dado tiver mais de 2h. */
+    fun autoRefresh() {
+        val s = _ui.value
+        if (!s.hasCredentials || s.syncing) return
+        val last = s.local.lastSync?.fetchedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        if (last != null && Duration.between(last, Instant.now()) < Duration.ofMinutes(5)) return
+        refresh(force = false)
+    }
+
+    /** force = puxar para atualizar: sempre pede dados novos ao banco. */
+    fun refresh(force: Boolean) {
+        if (_ui.value.syncing) return
+        viewModelScope.launch {
+            val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
+            val items = _ui.value.local.items
+            if (items.isEmpty()) return@launch
+            _ui.update { it.copy(syncing = true, syncStep = "Atualizando…", error = null) }
+            val result = runCatching {
+                SyncService.sync(creds, items, if (force) Duration.ZERO else Duration.ofHours(2)) { step ->
+                    _ui.update { it.copy(syncStep = step) }
+                }
+            }
+            result.onSuccess { data ->
+                mutate { st ->
+                    val withData = st.copy(lastSync = data)
+                    val d = compute(withData)
+                    if (d == null) withData else {
+                        val today = LocalDate.now(ZONE).toString()
+                        val snaps = (st.snapshots.filterNot { it.date == today } +
+                            Snapshot(today, d.reserve, d.cardCommitted)).sortedBy { it.date }.takeLast(1200)
+                        withData.copy(snapshots = snaps)
+                    }
+                }
+                _ui.update { it.copy(syncing = false, syncStep = null) }
+            }.onFailure { e ->
+                _ui.update {
+                    it.copy(
+                        syncing = false, syncStep = null,
+                        error = (e.message ?: "Falha ao atualizar") + if (it.local.lastSync != null) " · mostrando os últimos dados salvos." else "",
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleHide() = mutate { it.copy(hideValues = !it.hideValues) }
+
+    fun setSourcePref(id: String, include: Boolean? = null, cdiPercent: Double? = null, clearCdi: Boolean = false) = mutate { st ->
+        val cur = st.sourcePrefs[id] ?: SourcePref()
+        val next = cur.copy(
+            includeInReserve = include ?: cur.includeInReserve,
+            cdiPercent = if (clearCdi) null else (cdiPercent ?: cur.cdiPercent),
+        )
+        st.copy(sourcePrefs = st.sourcePrefs + (id to next))
+    }
+
+    fun addGoal(name: String, target: Double) = mutate {
+        it.copy(goals = it.goals + Goal(UUID.randomUUID().toString(), name.trim().ifBlank { "Meta" }, target))
+    }
+
+    fun removeGoal(id: String) = mutate { st -> st.copy(goals = st.goals.filterNot { it.id == id }) }
+
+    fun setCdiFallback(v: Double) = mutate { it.copy(cdiFallback = v) }
+
+    fun wipeAll() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.wipe() }
+            _ui.value = UiState(loading = false)
+        }
+    }
+}

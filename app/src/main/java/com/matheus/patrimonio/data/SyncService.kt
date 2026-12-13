@@ -1,0 +1,191 @@
+package com.matheus.patrimonio.data
+
+import com.matheus.patrimonio.domain.CardInfo
+import com.matheus.patrimonio.domain.Credentials
+import com.matheus.patrimonio.domain.Flow
+import com.matheus.patrimonio.domain.ItemInfo
+import com.matheus.patrimonio.domain.ItemRef
+import com.matheus.patrimonio.domain.RateInfo
+import com.matheus.patrimonio.domain.Source
+import com.matheus.patrimonio.domain.SourceKind
+import com.matheus.patrimonio.domain.SyncData
+import com.matheus.patrimonio.domain.Tx
+import com.matheus.patrimonio.domain.ZONE
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+
+object SyncService {
+
+    fun toLocalDate(raw: String?): LocalDate? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching { Instant.parse(raw).atZone(ZONE).toLocalDate() }.getOrNull()
+            ?: runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
+    }
+
+    /** Converte transação de cartão em gasto líquido. Pagamento de fatura não é gasto. */
+    fun cardExpense(t: PTransaction, sourceId: String): Tx? {
+        val amount = abs(t.amount ?: return null)
+        val date = toLocalDate(t.date) ?: return null
+        val desc = t.description.orEmpty()
+        if (t.type == "CREDIT") {
+            val d = desc.lowercase()
+            val cat = t.category.orEmpty().lowercase()
+            val isBillPayment = "pagamento" in d || "pgto" in d || "payment" in cat
+            if (isBillPayment) return null
+            return Tx(date.toString(), -amount, desc, sourceId) // estorno
+        }
+        return Tx(date.toString(), amount, desc, sourceId)
+    }
+
+    private fun bankFlow(t: PTransaction, sourceId: String): Flow? {
+        val raw = t.amount ?: return null
+        val amount = abs(raw)
+        val date = toLocalDate(t.date) ?: return null
+        val sign = when (t.type) {
+            "CREDIT" -> 1.0
+            "DEBIT" -> -1.0
+            else -> if (raw >= 0) 1.0 else -1.0
+        }
+        return Flow(sourceId, date.toString(), sign * amount)
+    }
+
+    private fun investmentFlow(t: PInvTx, sourceId: String): Flow? {
+        val date = toLocalDate(t.date) ?: return null
+        val amount = abs(t.netAmount ?: t.amount ?: t.value ?: return null)
+        val sign = when {
+            t.type == "BUY" -> 1.0
+            t.type == "SELL" || t.type == "TAX" -> -1.0
+            t.movementType == "CREDIT" -> 1.0
+            t.movementType == "DEBIT" -> -1.0
+            else -> return null
+        }
+        return Flow(sourceId, date.toString(), sign * amount)
+    }
+
+    suspend fun testCredentials(c: Credentials) = PluggyClient(c).auth()
+
+    /**
+     * @param refreshOlderThan pede atualização ao banco para itens cuja última atualização
+     * seja mais antiga que isso. Duration.ZERO = sempre pedir.
+     */
+    suspend fun sync(
+        creds: Credentials,
+        items: List<ItemRef>,
+        refreshOlderThan: Duration,
+        progress: (String) -> Unit,
+    ): SyncData = coroutineScope {
+        val client = PluggyClient(creds)
+        val today = LocalDate.now(ZONE)
+        val windowStart = YearMonth.from(today).minusMonths(6).atDay(1)
+        val warnings = mutableListOf<String>()
+
+        progress("Conectando à Pluggy…")
+        client.auth()
+        val cdi = async { runCatching { BcbClient.cdiAnnual() }.getOrNull() }
+
+        // 1) Pede dados novos aos bancos quando estiverem velhos
+        val now = Instant.now()
+        val stale = items.filter { ref ->
+            val item = runCatching { client.item(ref.id) }.getOrNull() ?: return@filter false
+            val last = item.lastUpdatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            item.status != "UPDATING" && (last == null || Duration.between(last, now) >= refreshOlderThan)
+        }
+        if (stale.isNotEmpty()) {
+            progress("Pedindo dados novos aos bancos…")
+            stale.forEach { ref ->
+                runCatching { client.requestUpdate(ref.id) }.onFailure {
+                    warnings += "${ref.label.ifBlank { "Item" }}: atualização sob demanda indisponível, usando o último dado da Pluggy."
+                }
+            }
+            for (attempt in 1..20) {
+                delay(3_000)
+                val busy = items.any { ref ->
+                    runCatching { client.item(ref.id) }.getOrNull()?.status == "UPDATING"
+                }
+                if (!busy) break
+                progress("Aguardando os bancos responderem…")
+            }
+        }
+
+        // 2) Baixa tudo
+        val itemInfos = mutableListOf<ItemInfo>()
+        val sources = mutableListOf<Source>()
+        val cards = mutableListOf<CardInfo>()
+        val cardTxs = mutableListOf<Tx>()
+        val flows = mutableListOf<Flow>()
+
+        for (ref in items) {
+            val item = client.item(ref.id)
+            val institution = ref.label.ifBlank { item.connector?.name ?: "Banco" }
+            progress("Lendo $institution…")
+            itemInfos += ItemInfo(ref.id, institution, item.status, item.lastUpdatedAt)
+            if (item.status == "LOGIN_ERROR" || item.status == "OUTDATED" || item.status == "WAITING_USER_INPUT") {
+                warnings += "$institution: conexão precisa de atenção no Meu Pluggy (${item.status})."
+            }
+
+            for (a in client.accounts(ref.id)) {
+                val to = today.plusDays(1)
+                if (a.type == "CREDIT") {
+                    val name = a.marketingName ?: a.name ?: "Cartão"
+                    sources += Source(a.id, ref.id, institution, name, SourceKind.CREDIT_CARD, a.balance ?: 0.0)
+                    cards += CardInfo(
+                        sourceId = a.id,
+                        institution = institution,
+                        name = name,
+                        creditLimit = a.creditData?.creditLimit,
+                        available = a.creditData?.availableCreditLimit,
+                        billBalance = abs(a.balance ?: 0.0),
+                        closeDate = toLocalDate(a.creditData?.balanceCloseDate)?.toString(),
+                        dueDate = toLocalDate(a.creditData?.balanceDueDate)?.toString(),
+                    )
+                    cardTxs += client.transactions(a.id, windowStart, to).mapNotNull { cardExpense(it, a.id) }
+                } else {
+                    val kind = if (a.subtype == "SAVINGS_ACCOUNT") SourceKind.SAVINGS else SourceKind.CHECKING
+                    val name = a.marketingName ?: a.name ?: "Conta"
+                    sources += Source(a.id, ref.id, institution, name, kind, a.balance ?: 0.0)
+                    flows += client.transactions(a.id, windowStart, to).mapNotNull { bankFlow(it, a.id) }
+                }
+            }
+
+            val investments = runCatching { client.investments(ref.id) }
+                .onFailure { warnings += "$institution: não consegui ler investimentos/caixinhas." }
+                .getOrDefault(emptyList())
+            for (inv in investments) {
+                val bal = inv.balance ?: 0.0
+                if (inv.status == "TOTAL_WITHDRAWAL" || bal <= 0.005) continue
+                val cdiPct = inv.rate?.takeIf { inv.rateType.orEmpty().uppercase() in setOf("CDI", "SELIC") }
+                sources += Source(
+                    id = inv.id,
+                    itemId = ref.id,
+                    institution = institution,
+                    name = inv.name ?: "Investimento",
+                    kind = SourceKind.INVESTMENT,
+                    balance = bal,
+                    rate = RateInfo(cdiPercent = cdiPct, annualRate = inv.annualRate, lastMonthRate = inv.lastMonthRate),
+                )
+                runCatching { client.investmentTransactions(inv.id) }.getOrNull()
+                    ?.mapNotNull { investmentFlow(it, inv.id) }
+                    ?.filter { !LocalDate.parse(it.date).isBefore(windowStart) }
+                    ?.let { flows += it }
+            }
+        }
+
+        SyncData(
+            fetchedAt = Instant.now().toString(),
+            windowStart = windowStart.toString(),
+            items = itemInfos,
+            sources = sources,
+            cards = cards,
+            cardTxs = cardTxs,
+            flows = flows,
+            cdiAnnual = cdi.await(),
+            warnings = warnings,
+        )
+    }
+}

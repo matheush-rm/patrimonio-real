@@ -1,0 +1,59 @@
+# Patrimônio Real
+
+App Android (Kotlin + Jetpack Compose, visual estilo Nubank) que lê Nubank e Inter pela **Pluggy (Meu Pluggy, gratuito)** e responde:
+
+- **Quanto dinheiro eu tenho de verdade** — reserva (contas + caixinhas + porquinho) menos tudo que está comprometido no cartão.
+- **Quanto a reserva rende no mês** — previsto e acumulado até hoje, usando a taxa de cada aplicação e o **CDI do dia** (Banco Central).
+- **Taxa de crescimento mensal da reserva** — média dos últimos meses (fotos diárias salvas no aparelho + reconstrução pelo extrato).
+- **Em quanto tempo alcanço cada meta** — juros compostos + aporte líquido médio.
+- **Cartão**: gasto do mês, média mensal (6 meses), projeção até o fim do mês e fatura/limite comprometido.
+- **Fim do mês**: reserva esperada e patrimônio real esperado.
+
+## Segurança
+
+- Credenciais digitadas **no próprio app**, cifradas com **AES-256-GCM** usando chave do **Android Keystore**.
+- Nada de `.env`, nada no Git, nada no backup do Android (`allowBackup=false`, `noBackupFilesDir`, regras de extração vazias).
+- Só HTTPS, sem CAs de usuário, `FLAG_SECURE` (sem screenshots), sem logs em release.
+- A chave de assinatura do APK existe **só** em GitHub Secrets criptografados — não está no repositório.
+
+## Instalar
+
+1. Vá em **Releases** deste repositório e baixe o `.apk` mais recente.
+2. Abra no Android e permita "instalar apps desconhecidos" para o app que abriu o arquivo.
+
+Cada push na `main` compila, testa, assina e publica uma nova release (`v1.0.N`). Atualizações instalam por cima mantendo seus dados.
+
+## Configurar a Pluggy (uma vez)
+
+1. Crie conta em [dashboard.pluggy.ai](https://dashboard.pluggy.ai) → crie uma **Application** → copie **Client ID** e **Client Secret**. (A conta começa com um trial.)
+2. Na aplicação, habilite o conector **MeuPluggy**.
+3. Em [meu.pluggy.ai](https://meu.pluggy.ai) conecte **Nubank** e **Inter** via Open Finance.
+4. No dashboard: aplicação → **Ir para Demo** → conecte sua conta Meu Pluggy (uma vez por banco) → menu ⋮ → **Copiar Item ID**.
+5. No app, cole Client ID, Client Secret e os Item IDs (um por linha, ex.: `Nubank | 1234…`).
+
+> ⚠️ As conexões do Meu Pluggy precisam ser feitas **durante o trial**. Depois dele elas continuam funcionando, mas não dá para adicionar novos bancos.
+
+## Sobre "dados mais recentes"
+
+- Ao abrir o app, ele busca tudo na Pluggy e, se o dado do banco tiver mais de 2 h, pede atualização.
+- **Puxar para baixo** sempre pede dados novos aos bancos e espera a resposta (até ~1 min).
+- O Meu Pluggy atualiza as conexões diariamente; se o banco não aceitar atualização sob demanda, o app usa o último dado disponível e mostra há quanto tempo cada banco foi atualizado no topo.
+
+## Como os números são calculados
+
+| Número | Fórmula |
+|---|---|
+| Patrimônio real | reserva + outras contas − limite usado nos cartões (maior entre limite usado e fatura atual) |
+| Rendimento do mês | Σ saldo × taxa mensal. Taxa: seu ajuste em % do CDI › % do CDI informado › rentabilidade do último mês › taxa anual › 100% CDI para caixinhas |
+| Rendido até hoje | rendimento do mês × dia / dias do mês |
+| Crescimento médio | média das variações mensais da reserva (fechamento de cada mês) |
+| Gasto projetado | gasto + dias restantes × ritmo (mistura ritmo atual e média histórica; o peso do ritmo atual cresce ao longo do mês) |
+| Tempo até a meta | n = ln((G·r + C)/(R·r + C)) / ln(1+r), com C = crescimento médio − rendimento |
+
+Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cada caixinha/porquinho (ex.: 100% do CDI).
+
+## Desenvolvimento
+
+- Kotlin 2.1, Compose BOM 2024.12, AGP 8.7, minSdk 26.
+- `gradle :app:testDebugUnitTest` roda os testes dos cálculos.
+- Build local de debug: abra no Android Studio. Release assinada só acontece no CI.

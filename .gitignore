@@ -1,0 +1,24 @@
+# Build
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Local / secrets — nunca versionar
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.b64
+.env
+.env.*
+secrets.*
+google-services.json

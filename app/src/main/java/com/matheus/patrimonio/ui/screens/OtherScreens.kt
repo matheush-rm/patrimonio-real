@@ -1,0 +1,345 @@
+package com.matheus.patrimonio.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.matheus.patrimonio.domain.SourceKind
+import com.matheus.patrimonio.ui.AppViewModel
+import com.matheus.patrimonio.ui.UiState
+import com.matheus.patrimonio.ui.components.Fmt
+import com.matheus.patrimonio.ui.components.SectionCard
+import com.matheus.patrimonio.ui.theme.Negative
+import com.matheus.patrimonio.ui.theme.NuPurple
+
+private fun parseMoney(s: String): Double? =
+    s.replace("R$", "").replace(" ", "").let { t ->
+        if (t.contains(",")) t.replace(".", "").replace(",", ".") else t
+    }.toDoubleOrNull()
+
+@Composable
+private fun PurpleTop(title: String, onBack: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().background(NuPurple).statusBarsPadding().padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
+        else Spacer(Modifier.width(12.dp))
+        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+private fun ScreenScaffold(title: String, onBack: (() -> Unit)?, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        PurpleTop(title, onBack)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(vertical = 10.dp)
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ErrorText(ui: UiState) {
+    ui.error?.let {
+        Text(it, color = Negative, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+    }
+}
+
+// ---------------------------------------------------------------- Setup
+
+@Composable
+fun SetupScreen(ui: UiState, vm: AppViewModel) {
+    var clientId by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf(vm.itemsAsText(ui.local.items)) }
+    ScreenScaffold("Configurar", null) {
+        SectionCard("Conecte sua Pluggy", Icons.Filled.Lock) {
+            Text(
+                "Tudo fica só neste aparelho, criptografado com uma chave do Android Keystore. " +
+                    "Nada vai para nuvem, backup ou repositório.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(clientId, { clientId = it }, label = { Text("Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                secret, { secret = it }, label = { Text("Client Secret") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                items, { items = it }, label = { Text("Item IDs (um por linha)") },
+                placeholder = { Text("Nubank | 0000…\nInter | 0000…") },
+                minLines = 3, modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Pegue os Item IDs no dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID, depois de conectar Nubank e Inter pelo Meu Pluggy.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { vm.saveSetup(clientId, secret, items) },
+                enabled = !ui.syncing,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(50),
+            ) {
+                if (ui.syncing) CircularProgressIndicator(Modifier.height(22.dp).width(22.dp), color = Color.White, strokeWidth = 2.dp)
+                else Text("Validar e salvar")
+            }
+            ui.syncStep?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        ErrorText(ui)
+    }
+}
+
+// ---------------------------------------------------------------- Metas
+
+@Composable
+fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
+    var showAdd by remember { mutableStateOf(false) }
+    val d = ui.dashboard
+    val hide = ui.local.hideValues
+    ScreenScaffold("Metas", onBack) {
+        d?.let {
+            SectionCard("Como calculo") {
+                Text(
+                    "Reserva atual ${Fmt.money(it.reserve, hide)}, rendendo ~${Fmt.pct(it.monthlyYieldRate)} ao mês, " +
+                        "com aporte líquido médio de ${Fmt.signed(it.netMonthlyContribution, hide)}/mês (crescimento médio menos rendimento).",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        ui.local.goals.forEach { goal ->
+            val proj = d?.goals?.firstOrNull { it.goal.id == goal.id }
+            SectionCard(goal.name) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(Fmt.money(goal.target, hide), style = MaterialTheme.typography.headlineMedium)
+                        val m = proj?.months
+                        Text(
+                            when {
+                                proj == null -> "Atualize para calcular"
+                                m == null -> "Não alcança no ritmo atual"
+                                m <= 0.0 -> "Alcançada 🎉"
+                                else -> "Em ~${Fmt.months(m)} · ${proj.eta?.let { Fmt.monthYear(it) } ?: ""}"
+                            },
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        proj?.let { p -> Text("Faltam ${Fmt.money(p.missing, hide)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    IconButton(onClick = { vm.removeGoal(goal.id) }) { Icon(Icons.Filled.DeleteOutline, "Apagar meta") }
+                }
+            }
+        }
+        Button(
+            onClick = { showAdd = true },
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp),
+            shape = RoundedCornerShape(50),
+        ) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Nova meta") }
+    }
+    if (showAdd) {
+        var name by remember { mutableStateOf("") }
+        var value by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Nova meta") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+                    OutlinedTextField(
+                        value, { value = it }, label = { Text("Valor (R$)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    parseMoney(value)?.takeIf { it > 0 }?.let { vm.addGoal(name, it); showAdd = false }
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Contas
+
+@Composable
+fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
+    val d = ui.dashboard
+    val hide = ui.local.hideValues
+    var items by remember { mutableStateOf(vm.itemsAsText(ui.local.items)) }
+    ScreenScaffold("Contas e caixinhas", onBack) {
+        Text(
+            "Escolha o que conta como reserva e, se quiser, ajuste o rendimento em % do CDI (ex.: caixinha 100).",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
+        d?.sources?.groupBy { it.source.institution }?.forEach { (inst, list) ->
+            SectionCard(inst) {
+                list.forEachIndexed { i, v ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+                    val s = v.source
+                    val kind = when (s.kind) {
+                        SourceKind.CHECKING -> "Conta"
+                        SourceKind.SAVINGS -> "Poupança/caixinha"
+                        SourceKind.INVESTMENT -> "Investimento"
+                        SourceKind.CREDIT_CARD -> "Cartão"
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "$kind · ${Fmt.money(s.balance, hide)}" +
+                                    if (s.kind != SourceKind.CREDIT_CARD) " · ${Fmt.pct(v.monthlyRate)} a.m." else "",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (s.kind != SourceKind.CREDIT_CARD) {
+                            Switch(checked = v.inReserve, onCheckedChange = { vm.setSourcePref(s.id, include = it) })
+                        }
+                    }
+                    if (s.kind != SourceKind.CREDIT_CARD) {
+                        var cdi by remember(s.id) { mutableStateOf(ui.local.sourcePrefs[s.id]?.cdiPercent?.toString() ?: "") }
+                        OutlinedTextField(
+                            cdi,
+                            { t ->
+                                cdi = t
+                                val parsed = t.replace(",", ".").toDoubleOrNull()
+                                if (t.isBlank()) vm.setSourcePref(s.id, clearCdi = true)
+                                else if (parsed != null) vm.setSourcePref(s.id, cdiPercent = parsed)
+                            },
+                            label = { Text("% do CDI (opcional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+        SectionCard("Conexões (Item IDs)") {
+            OutlinedTextField(items, { items = it }, minLines = 2, modifier = Modifier.fillMaxWidth(), label = { Text("Apelido | Item ID") })
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = { vm.updateItems(items) }, shape = RoundedCornerShape(50)) { Text("Salvar e atualizar") }
+        }
+        ErrorText(ui)
+    }
+}
+
+// ---------------------------------------------------------------- Ajustes
+
+@Composable
+fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
+    var cdi by remember { mutableStateOf(ui.local.cdiFallback.toString()) }
+    var clientId by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var confirmWipe by remember { mutableStateOf(false) }
+    ScreenScaffold("Ajustes", onBack) {
+        SectionCard("CDI de reserva") {
+            Text(
+                "Uso o CDI do dia direto do Banco Central. Se ele não responder, uso este valor (% ao ano).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                cdi, { t -> cdi = t; t.replace(",", ".").toDoubleOrNull()?.let { vm.setCdiFallback(it) } },
+                singleLine = true, label = { Text("CDI anual %") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        }
+        SectionCard("Trocar credenciais da Pluggy", Icons.Filled.Lock) {
+            OutlinedTextField(clientId, { clientId = it }, label = { Text("Novo Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                secret, { secret = it }, label = { Text("Novo Client Secret") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { vm.updateCredentials(clientId, secret); clientId = ""; secret = "" },
+                enabled = clientId.isNotBlank() && secret.isNotBlank(),
+                shape = RoundedCornerShape(50),
+            ) { Text("Validar e salvar") }
+        }
+        SectionCard("Privacidade") {
+            Text(
+                "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android. " +
+                    "Screenshots e a prévia em apps recentes ficam bloqueados.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { confirmWipe = true },
+                colors = ButtonDefaults.buttonColors(containerColor = Negative),
+                shape = RoundedCornerShape(50),
+            ) { Text("Apagar tudo deste aparelho") }
+        }
+        ErrorText(ui)
+    }
+    if (confirmWipe) {
+        AlertDialog(
+            onDismissRequest = { confirmWipe = false },
+            title = { Text("Apagar tudo?") },
+            text = { Text("Remove credenciais, metas e histórico salvo. Não dá para desfazer.") },
+            confirmButton = { TextButton(onClick = { confirmWipe = false; vm.wipeAll() }) { Text("Apagar", color = Negative) } },
+            dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+fun LoadingScreen() {
+    Surface(Modifier.fillMaxSize(), color = NuPurple) {
+        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = Color.White)
+        }
+    }
+}
