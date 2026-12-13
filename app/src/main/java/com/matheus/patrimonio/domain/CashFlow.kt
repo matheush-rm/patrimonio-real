@@ -41,8 +41,9 @@ object CashFlow {
         "resgate", "aplicação", "aplicacao", "caixinha", "porquinho", "cofrinho",
         "dinheiro guardado", "guardar dinheiro", "investimento", "cdb", "transferência entre contas",
         "transferencia entre contas", "entre contas", "portabilidade",
+        "investment", "same person", "same ownership", "proceeds interests",
     )
-    private val yieldWords = listOf("rendimento", "juros sobre", "remuneração", "remuneracao")
+    private val yieldWords = listOf("rendimento", "juros sobre", "remuneração", "remuneracao", "interest")
 
     /**
      * Classifica as movimentações das contas:
@@ -82,7 +83,7 @@ object CashFlow {
                 internal[i] -> FlowClass.INTERNAL
                 internalWords.any { it in desc } -> FlowClass.INTERNAL
                 f.amount > 0 && yieldWords.any { it in desc } -> FlowClass.YIELD
-                f.amount < 0 && ("fatura" in desc || "pagamento de cartão" in desc || "pagamento cartao" in desc) -> FlowClass.CARD_PAYMENT
+                f.amount < 0 && ("fatura" in desc || "pagamento de cartão" in desc || "pagamento cartao" in desc || "credit card payment" in desc) -> FlowClass.CARD_PAYMENT
                 f.amount > 0 -> FlowClass.INCOME
                 else -> FlowClass.EXPENSE
             }

@@ -338,8 +338,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         }
         SectionCard("Privacidade") {
             Text(
-                "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android. " +
-                    "Screenshots e a prévia em apps recentes ficam bloqueados.",
+                "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android. ",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))

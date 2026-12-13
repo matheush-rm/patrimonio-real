@@ -1,12 +1,13 @@
 package com.matheus.patrimonio
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -25,12 +26,12 @@ import com.matheus.patrimonio.ui.theme.AppTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Bloqueia screenshots e esconde o conteúdo na tela de apps recentes.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
 
         setContent {
             AppTheme {
+              // Surface raiz: define a cor de texto padrão (onBackground) para o tema claro e o escuro.
+              Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                 val vm: AppViewModel = viewModel()
                 val ui by vm.ui.collectAsStateWithLifecycle()
 
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
                         Screen.SETTINGS -> SettingsScreen(ui, vm) { vm.go(Screen.HOME) }
                     }
                 }
+              }
             }
         }
     }

@@ -73,6 +73,7 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val date: String? = null,
 )
 @Serializable data class PError(val message: String? = null)
+@Serializable data class PTxPageV2(val results: List<PTransaction> = emptyList(), val next: String? = null)
 @Serializable data class PItemsV2(val results: List<PItem> = emptyList(), val next: String? = null)
 
 val httpClient: OkHttpClient by lazy {
@@ -154,17 +155,15 @@ class PluggyClient(private val creds: Credentials, private val http: OkHttpClien
     suspend fun accounts(itemId: String): List<PAccount> =
         page(call("GET", "/accounts?itemId=$itemId"), PAccount.serializer()).results
 
+    /** Transações via GET /v2/transactions com paginação por cursor (`next` é anexado como veio). */
     suspend fun transactions(accountId: String, from: LocalDate, to: LocalDate): List<PTransaction> {
         val out = mutableListOf<PTransaction>()
-        var p = 1
-        while (true) {
-            val res = page(
-                call("GET", "/transactions?accountId=$accountId&from=$from&to=$to&pageSize=500&page=$p"),
-                PTransaction.serializer(),
-            )
+        var path = "/v2/transactions?accountId=$accountId&dateFrom=$from&dateTo=$to"
+        repeat(60) {
+            val res = AppJson.decodeFromString(PTxPageV2.serializer(), call("GET", path))
             out += res.results
-            if (res.results.isEmpty() || p >= (res.totalPages ?: 1) || p >= 30) break
-            p++
+            val next = res.next?.takeIf { it.isNotBlank() } ?: return out
+            path = "/v2/transactions" + (if (next.startsWith("?")) next else "?$next")
         }
         return out
     }

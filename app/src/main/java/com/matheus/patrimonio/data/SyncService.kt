@@ -52,7 +52,8 @@ object SyncService {
             "DEBIT" -> -1.0
             else -> if (raw >= 0) 1.0 else -1.0
         }
-        return Flow(sourceId, date.toString(), sign * amount, t.description.orEmpty())
+        // A categoria da Pluggy ajuda a reconhecer transferências próprias e aplicações
+        return Flow(sourceId, date.toString(), sign * amount, listOfNotNull(t.description, t.category).joinToString(" · "))
     }
 
     private fun investmentFlow(t: PInvTx, sourceId: String): Flow? {
