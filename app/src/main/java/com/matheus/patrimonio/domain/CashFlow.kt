@@ -1,0 +1,171 @@
+package com.matheus.patrimonio.domain
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.max
+
+enum class FlowClass { INTERNAL, CARD_PAYMENT, YIELD, INCOME, EXPENSE }
+
+data class ClassifiedFlow(val flow: Flow, val date: LocalDate, val cls: FlowClass)
+
+data class SavingsView(
+    val salaryConfigured: Boolean,
+    val salaryExpected: Double?,
+    val salaryDay: Int?,
+    /** Valor do crédito identificado como salário neste mês (0 se ainda não caiu). */
+    val salaryReceived: Double,
+    /** Salário que ainda deve cair até o fim do mês. */
+    val salaryPending: Double,
+    /** Passou alguns dias do dia do pagamento e não achei o crédito no extrato. */
+    val salaryLate: Boolean,
+    /** Entradas externas do mês que não são o salário. */
+    val extrasReceived: Double,
+    /** Renda considerada no mês: salário (recebido ou a receber) + extras já recebidos. */
+    val income: Double,
+    val accountSpentThisMonth: Double,
+    val avgAccountSpend: Double?,
+    val projectedAccountSpend: Double,
+    val yieldThisMonth: Double,
+    val projectedCardSpend: Double,
+    /** Renda + rendimento − cartão previsto − saídas da conta previstas. */
+    val projectedSavings: Double,
+    val savingsRate: Double?,
+    val avgPastSavings: Double?,
+    val savingsHistory: List<MonthPoint>,
+)
+
+object CashFlow {
+    private val internalWords = listOf(
+        "resgate", "aplicação", "aplicacao", "caixinha", "porquinho", "cofrinho",
+        "dinheiro guardado", "guardar dinheiro", "investimento", "cdb", "transferência entre contas",
+        "transferencia entre contas", "entre contas", "portabilidade",
+    )
+    private val yieldWords = listOf("rendimento", "juros sobre", "remuneração", "remuneracao")
+
+    /**
+     * Classifica as movimentações das contas:
+     * - INTERNAL: dinheiro andando entre suas próprias contas/caixinhas (casadas por valor e data, ou por palavra-chave)
+     * - CARD_PAYMENT: pagamento de fatura (o gasto já é contado no cartão)
+     * - YIELD: rendimento creditado
+     * - INCOME / EXPENSE: o resto, entradas e saídas de verdade
+     */
+    fun classify(flows: List<Flow>, sources: List<Source>): List<ClassifiedFlow> {
+        val kinds = sources.associate { it.id to it.kind }
+        val parsed = flows.mapNotNull { f -> runCatching { f to LocalDate.parse(f.date) }.getOrNull() }
+            .sortedBy { it.second }
+        val n = parsed.size
+        val internal = BooleanArray(n)
+
+        // Casa entrada numa conta com saída do mesmo valor em outra conta sua em até 2 dias.
+        for (i in 0 until n) {
+            if (internal[i]) continue
+            val (fi, di) = parsed[i]
+            var j = i + 1
+            while (j < n && ChronoUnit.DAYS.between(di, parsed[j].second) <= 2) {
+                val fj = parsed[j].first
+                if (!internal[j] && fj.sourceId != fi.sourceId && abs(fi.amount + fj.amount) < 0.01 && abs(fi.amount) > 0.009) {
+                    internal[i] = true
+                    internal[j] = true
+                    break
+                }
+                j++
+            }
+        }
+
+        return parsed.mapIndexed { i, (f, d) ->
+            val kind = kinds[f.sourceId]
+            val desc = f.description.lowercase()
+            val cls = when {
+                kind == SourceKind.INVESTMENT || kind == SourceKind.CREDIT_CARD || kind == null -> FlowClass.INTERNAL
+                internal[i] -> FlowClass.INTERNAL
+                internalWords.any { it in desc } -> FlowClass.INTERNAL
+                f.amount > 0 && yieldWords.any { it in desc } -> FlowClass.YIELD
+                f.amount < 0 && ("fatura" in desc || "pagamento de cartão" in desc || "pagamento cartao" in desc) -> FlowClass.CARD_PAYMENT
+                f.amount > 0 -> FlowClass.INCOME
+                else -> FlowClass.EXPENSE
+            }
+            ClassifiedFlow(f, d, cls)
+        }
+    }
+
+    /** Procura o crédito do salário: valor parecido (±15%) perto do dia de pagamento (±6 dias). */
+    fun findSalary(incomes: List<ClassifiedFlow>, month: YearMonth, salary: Double, day: Int): ClassifiedFlow? {
+        val payDate = month.atDay(day.coerceIn(1, month.lengthOfMonth()))
+        val tol = max(salary * 0.15, 50.0)
+        return incomes
+            .filter { YearMonth.from(it.date) == month }
+            .filter { abs(it.flow.amount - salary) <= tol }
+            .filter { abs(ChronoUnit.DAYS.between(payDate, it.date)) <= 6 }
+            .minByOrNull { abs(it.flow.amount - salary) }
+    }
+
+    fun compute(
+        sync: SyncData,
+        state: LocalState,
+        today: LocalDate,
+        windowStart: LocalDate,
+        yieldThisMonth: Double,
+        projectedCardSpend: Double,
+        cardSpendByMonth: Map<YearMonth, Double>,
+    ): SavingsView {
+        val month = YearMonth.from(today)
+        val dim = today.lengthOfMonth()
+        val dom = today.dayOfMonth
+        val classified = classify(sync.flows, sync.sources)
+        val incomes = classified.filter { it.cls == FlowClass.INCOME }
+        val expenses = classified.filter { it.cls == FlowClass.EXPENSE }
+
+        fun sumBy(list: List<ClassifiedFlow>) =
+            list.groupBy { YearMonth.from(it.date) }.mapValues { (_, l) -> l.sumOf { abs(it.flow.amount) } }
+        val incomeByMonth = sumBy(incomes)
+        val expenseByMonth = sumBy(expenses)
+
+        val incomeThisMonth = incomeByMonth[month] ?: 0.0
+        val salary = state.salary?.takeIf { it > 0 }
+        val salaryDay = state.salaryDay
+        val salaryTx = if (salary != null && salaryDay != null) findSalary(incomes, month, salary, salaryDay) else null
+        val salaryReceived = salaryTx?.flow?.amount ?: 0.0
+        val salaryPending = if (salary != null && salaryTx == null) salary else 0.0
+        val salaryLate = salary != null && salaryDay != null && salaryTx == null &&
+            dom > salaryDay.coerceAtMost(dim) + 5
+        val extras = max(incomeThisMonth - salaryReceived, 0.0)
+        val income = if (salary != null) salaryReceived + salaryPending + extras else incomeThisMonth
+
+        // Saídas da conta (Pix, boletos, débito), fora pagamento de fatura e transferências suas
+        val firstFlowMonth = sync.flows.mapNotNull { runCatching { YearMonth.from(LocalDate.parse(it.date)) }.getOrNull() }.minOrNull()
+        val pastMonths = (6 downTo 1).map { month.minusMonths(it.toLong()) }
+            .filter { !it.atDay(1).isBefore(windowStart.withDayOfMonth(1)) }
+            .filter { firstFlowMonth != null && !it.isBefore(firstFlowMonth) }
+        val accountSpent = expenseByMonth[month] ?: 0.0
+        val avgAccount = pastMonths.takeIf { it.isNotEmpty() }?.map { expenseByMonth[it] ?: 0.0 }?.average()
+        val projectedAccount = FinanceCalculator.projectMonthSpend(accountSpent, dom, dim, avgAccount)
+
+        val projectedSavings = income + yieldThisMonth - projectedCardSpend - projectedAccount
+
+        val history = pastMonths.map { ym ->
+            MonthPoint(ym, (incomeByMonth[ym] ?: 0.0) - (cardSpendByMonth[ym] ?: 0.0) - (expenseByMonth[ym] ?: 0.0))
+        }
+
+        return SavingsView(
+            salaryConfigured = salary != null && salaryDay != null,
+            salaryExpected = salary,
+            salaryDay = salaryDay,
+            salaryReceived = salaryReceived,
+            salaryPending = salaryPending,
+            salaryLate = salaryLate,
+            extrasReceived = extras,
+            income = income,
+            accountSpentThisMonth = accountSpent,
+            avgAccountSpend = avgAccount,
+            projectedAccountSpend = projectedAccount,
+            yieldThisMonth = yieldThisMonth,
+            projectedCardSpend = projectedCardSpend,
+            projectedSavings = projectedSavings,
+            savingsRate = if (income > 0) projectedSavings / income else null,
+            avgPastSavings = history.takeIf { it.isNotEmpty() }?.map { it.value }?.average(),
+            savingsHistory = history + MonthPoint(month, projectedSavings, partial = true),
+        )
+    }
+}

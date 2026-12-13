@@ -52,7 +52,7 @@ object SyncService {
             "DEBIT" -> -1.0
             else -> if (raw >= 0) 1.0 else -1.0
         }
-        return Flow(sourceId, date.toString(), sign * amount)
+        return Flow(sourceId, date.toString(), sign * amount, t.description.orEmpty())
     }
 
     private fun investmentFlow(t: PInvTx, sourceId: String): Flow? {

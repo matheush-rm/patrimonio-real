@@ -43,6 +43,10 @@ data class LocalState(
     /** CDI anual (%) usado se o Banco Central não responder. */
     val cdiFallback: Double = 14.9,
     val hideValues: Boolean = false,
+    /** Salário líquido mensal informado pelo usuário. */
+    val salary: Double? = null,
+    /** Dia do mês em que o salário costuma cair. */
+    val salaryDay: Int? = null,
     val lastSync: SyncData? = null,
 )
 
@@ -86,7 +90,7 @@ data class Tx(val date: String, val amount: Double, val description: String = ""
 
 /** Movimentação de uma conta/investimento: positivo = entrou dinheiro nela. */
 @Serializable
-data class Flow(val sourceId: String, val date: String, val amount: Double)
+data class Flow(val sourceId: String, val date: String, val amount: Double, val description: String = "")
 
 @Serializable
 data class ItemInfo(

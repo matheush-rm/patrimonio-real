@@ -282,7 +282,31 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var confirmWipe by remember { mutableStateOf(false) }
+    var salary by remember { mutableStateOf(ui.local.salary?.let { String.format(Fmt.BR, "%.2f", it) } ?: "") }
+    var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
     ScreenScaffold("Ajustes", onBack) {
+        SectionCard("Salário") {
+            Text(
+                "Valor líquido que cai na conta e o dia em que costuma cair. Extras eu identifico sozinho no extrato " +
+                    "(entradas que não são o salário nem transferências entre suas contas).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    salary, { t -> salary = t; vm.setSalary(parseMoney(t), salaryDay.toIntOrNull()) },
+                    label = { Text("Salário líquido (R$)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1.6f),
+                )
+                OutlinedTextField(
+                    salaryDay, { t -> salaryDay = t.filter { it.isDigit() }.take(2); vm.setSalary(parseMoney(salary), salaryDay.toIntOrNull()) },
+                    label = { Text("Dia") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
         SectionCard("CDI de reserva") {
             Text(
                 "Uso o CDI do dia direto do Banco Central. Se ele não responder, uso este valor (% ao ano).",

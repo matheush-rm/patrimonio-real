@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Flag
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
 import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.UiState
@@ -95,6 +97,7 @@ fun HomeScreen(
             d?.let { dash ->
                 ui.local.lastSync?.warnings?.forEach { w -> item { Banner(w, Warning, null) } }
                 item { ReserveCard(dash, hide) }
+                item { SavingsCard(dash, hide) { onNavigate(Screen.SETTINGS) } }
                 item { CardSpendCard(dash, hide) }
                 item { EndOfMonthCard(dash, hide) }
                 item { GoalsCard(dash, hide) { onNavigate(Screen.GOALS) } }
@@ -200,6 +203,52 @@ private fun ReserveCard(d: Dashboard, hide: Boolean) {
 }
 
 @Composable
+private fun SavingsCard(d: Dashboard, hide: Boolean, onSetSalary: () -> Unit) {
+    val s = d.savings
+    SectionCard("Quanto vou guardar no mês", Icons.Filled.AccountBalanceWallet) {
+        Text(
+            Fmt.signed(s.projectedSavings, hide),
+            style = MaterialTheme.typography.headlineMedium,
+            color = if (s.projectedSavings >= 0) Positive else Negative,
+        )
+        s.savingsRate?.let {
+            Text(
+                "${Fmt.pct(it, 0)} da renda do mês" + (s.avgPastSavings?.let { a -> " · média ${Fmt.signed(a, hide)}/mês" } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        if (s.salaryConfigured) {
+            val salaryLabel = when {
+                s.salaryReceived > 0 -> "Salário (recebido ✓)"
+                s.salaryLate -> "Salário (atrasado? não achei no extrato)"
+                else -> "Salário (cai dia ${s.salaryDay})"
+            }
+            StatRow(salaryLabel, Fmt.signed(if (s.salaryReceived > 0) s.salaryReceived else s.salaryPending, hide), Positive)
+            StatRow("Extras recebidos", Fmt.signed(s.extrasReceived, hide), Positive, hint = "só o que já entrou; extras futuros não são previstos")
+        } else {
+            StatRow("Entradas do mês até agora", Fmt.signed(s.income, hide), Positive, hint = "informe o salário para incluir o que ainda vai cair")
+            TextButton(onClick = onSetSalary) { Text("Informar salário") }
+        }
+        StatRow("Rendimento da reserva", Fmt.signed(s.yieldThisMonth, hide), Positive)
+        StatRow("Cartão (previsto no mês)", Fmt.signed(-s.projectedCardSpend, hide), Negative)
+        StatRow(
+            "Saídas da conta (previsto)", Fmt.signed(-s.projectedAccountSpend, hide), Negative,
+            hint = "Pix, boletos e débitos; sem fatura e sem transferências entre suas contas",
+        )
+        if (s.savingsHistory.size >= 2) {
+            Spacer(Modifier.height(14.dp))
+            SpendBars(
+                values = s.savingsHistory.map { max(it.value, 0.0) },
+                labels = s.savingsHistory.map { Fmt.month(it.month) },
+                projectedLast = null,
+                average = s.avgPastSavings?.takeIf { it > 0 },
+            )
+        }
+    }
+}
+
+@Composable
 private fun CardSpendCard(d: Dashboard, hide: Boolean) {
     SectionCard("Cartão de crédito", Icons.Filled.CreditCard) {
         Text("Gasto em ${Fmt.monthYear(java.time.YearMonth.from(d.today)).lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -236,12 +285,12 @@ private fun CardSpendCard(d: Dashboard, hide: Boolean) {
 @Composable
 private fun EndOfMonthCard(d: Dashboard, hide: Boolean) {
     SectionCard("Até o fim do mês", Icons.Filled.CalendarMonth) {
-        StatRow("Reserva esperada", Fmt.money(d.projectedReserveEom, hide), hint = "saldo atual + rendimento restante")
+        StatRow("Reserva só com rendimento", Fmt.money(d.projectedReserveEom, hide), hint = "saldo atual + rendimento restante")
         StatRow(
             "Patrimônio real esperado",
             Fmt.money(d.projectedRealNetWorthEom, hide),
             if (d.projectedRealNetWorthEom >= d.realNetWorth) Positive else Negative,
-            hint = "descontando o gasto previsto no cartão",
+            hint = "+ salário a receber − gastos previstos (cartão e conta)",
         )
         StatRow("Variação esperada", Fmt.signed(d.projectedRealNetWorthEom - d.realNetWorth, hide))
     }

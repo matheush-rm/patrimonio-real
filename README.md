@@ -7,7 +7,8 @@ App Android (Kotlin + Jetpack Compose, visual estilo Nubank) que lê Nubank e In
 - **Taxa de crescimento mensal da reserva** — média dos últimos meses (fotos diárias salvas no aparelho + reconstrução pelo extrato).
 - **Em quanto tempo alcanço cada meta** — juros compostos + aporte líquido médio.
 - **Cartão**: gasto do mês, média mensal (6 meses), projeção até o fim do mês e fatura/limite comprometido.
-- **Fim do mês**: reserva esperada e patrimônio real esperado.
+- **Quanto vou guardar no mês**: salário (informado por você) + extras detectados no extrato + rendimento − cartão previsto − saídas da conta previstas.
+- **Fim do mês**: reserva e patrimônio real esperados.
 
 ## Segurança
 
@@ -48,6 +49,9 @@ Cada push na `main` compila, testa, assina e publica uma nova release (`v1.0.N`)
 | Rendido até hoje | rendimento do mês × dia / dias do mês |
 | Crescimento médio | média das variações mensais da reserva (fechamento de cada mês) |
 | Gasto projetado | gasto + dias restantes × ritmo (mistura ritmo atual e média histórica; o peso do ritmo atual cresce ao longo do mês) |
+| Quanto vou guardar | salário (recebido ou a receber) + extras já recebidos + rendimento do mês − cartão previsto − saídas da conta previstas |
+| Extras | entradas na conta que não são o salário (±15% do valor, ±6 dias do dia informado) nem transferências entre suas contas/caixinhas. Extras futuros não são previstos |
+| Saídas da conta | Pix, boletos e débitos, sem pagamento de fatura e sem movimentações entre suas contas (casadas por valor em até 2 dias) |
 | Tempo até a meta | n = ln((G·r + C)/(R·r + C)) / ln(1+r), com C = crescimento médio − rendimento |
 
 Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cada caixinha/porquinho (ex.: 100% do CDI).

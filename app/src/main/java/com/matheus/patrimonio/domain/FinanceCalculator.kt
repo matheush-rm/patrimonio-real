@@ -53,6 +53,8 @@ data class Dashboard(
     val avgMonthlySpend: Double?,
     val projectedMonthSpend: Double,
     val spendHistory: List<MonthPoint>,
+    // Quanto vou guardar
+    val savings: SavingsView,
     // Fim do mês
     val projectedReserveEom: Double,
     val projectedRealNetWorthEom: Double,
@@ -191,9 +193,15 @@ object FinanceCalculator {
         val projectedSpend = projectMonthSpend(spent, dom, dim, avgSpend)
         val spendHistory = spendPast + MonthPoint(currentMonth, spent, partial = true)
 
+        // ---------- Quanto vou guardar ----------
+        val savings = CashFlow.compute(sync, state, today, windowStart, monthYield, projectedSpend, spendByMonth)
+
         // ---------- Fim do mês ----------
         val reserveEom = reserve + (monthYield - yieldToDate)
-        val realEom = reserveEom + otherCash - cardCommitted - max(projectedSpend - spent, 0.0)
+        val realEom = reserveEom + otherCash - cardCommitted -
+            max(projectedSpend - spent, 0.0) -
+            max(savings.projectedAccountSpend - savings.accountSpentThisMonth, 0.0) +
+            savings.salaryPending
 
         // ---------- Metas ----------
         val goals = state.goals.map { g ->
@@ -229,6 +237,7 @@ object FinanceCalculator {
             avgMonthlySpend = avgSpend,
             projectedMonthSpend = projectedSpend,
             spendHistory = spendHistory,
+            savings = savings,
             projectedReserveEom = reserveEom,
             projectedRealNetWorthEom = realEom,
             goals = goals,
