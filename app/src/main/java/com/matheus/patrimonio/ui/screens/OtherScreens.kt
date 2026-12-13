@@ -51,6 +51,8 @@ import com.matheus.patrimonio.domain.SourceKind
 import com.matheus.patrimonio.ui.AppViewModel
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.Fmt
+import com.matheus.patrimonio.ui.components.ItemsEditor
+import com.matheus.patrimonio.ui.components.draftsFrom
 import com.matheus.patrimonio.ui.components.SectionCard
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.NuPurple
@@ -95,7 +97,7 @@ private fun ErrorText(ui: UiState) {
 fun SetupScreen(ui: UiState, vm: AppViewModel) {
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf(vm.itemsAsText(ui.local.items)) }
+    var drafts by remember { mutableStateOf(draftsFrom(ui.local.items, listOf("Nubank", "Inter"))) }
     ScreenScaffold("Configurar", null) {
         SectionCard("Conecte sua Pluggy", Icons.Filled.Lock) {
             Text(
@@ -112,20 +114,18 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                items, { items = it }, label = { Text("Item IDs (opcional)") },
-                placeholder = { Text("Nubank | 0000…\nInter | 0000…") },
-                minLines = 3, modifier = Modifier.fillMaxWidth(),
-            )
+            Spacer(Modifier.height(20.dp))
+            Text("Bancos", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Deixe em branco que eu tento buscar suas conexões sozinho. Se a Pluggy ainda não liberou essa busca na sua conta, cole os IDs: dashboard → sua aplicação → Demo → ⋮ → Copiar Item ID.",
+                "IDs opcionais: se ficarem vazios eu tento buscar suas conexões sozinho. " +
+                    "Onde achar: dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
             )
+            ItemsEditor(drafts, { drafts = it })
             Spacer(Modifier.height(16.dp))
             Button(
-                onClick = { vm.saveSetup(clientId, secret, items) },
+                onClick = { vm.saveSetup(clientId, secret, drafts) },
                 enabled = !ui.syncing,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(50),
@@ -215,7 +215,7 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
 fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val d = ui.dashboard
     val hide = ui.local.hideValues
-    var items by remember { mutableStateOf(vm.itemsAsText(ui.local.items)) }
+    var drafts by remember(ui.local.items) { mutableStateOf(draftsFrom(ui.local.items)) }
     ScreenScaffold("Contas e caixinhas", onBack) {
         Text(
             "Escolha o que conta como reserva e, se quiser, ajuste o rendimento em % do CDI (ex.: caixinha 100).",
@@ -265,11 +265,11 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        SectionCard("Conexões (Item IDs)") {
-            OutlinedTextField(items, { items = it }, minLines = 2, modifier = Modifier.fillMaxWidth(), label = { Text("Apelido | Item ID") })
-            Spacer(Modifier.height(10.dp))
+        SectionCard("Bancos conectados") {
+            ItemsEditor(drafts, { drafts = it })
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.updateItems(items) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
+                OutlinedButton(onClick = { vm.updateItems(drafts) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
                 OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
             }
         }

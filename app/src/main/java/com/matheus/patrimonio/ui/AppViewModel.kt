@@ -14,6 +14,8 @@ import com.matheus.patrimonio.domain.LocalState
 import com.matheus.patrimonio.domain.Snapshot
 import com.matheus.patrimonio.domain.SourcePref
 import com.matheus.patrimonio.domain.ZONE
+import com.matheus.patrimonio.ui.components.ItemDraft
+import com.matheus.patrimonio.ui.components.draftsToItems
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,21 +65,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun go(screen: Screen) = _ui.update { it.copy(screen = screen) }
     fun dismissError() = _ui.update { it.copy(error = null) }
 
-    /** Aceita um item por linha: "uuid" ou "Apelido | uuid" (em qualquer ordem). */
-    fun parseItems(text: String): List<ItemRef> {
-        val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-        return text.lines().mapNotNull { line ->
-            val id = uuid.find(line)?.value ?: return@mapNotNull null
-            val label = line.replace(id, "").replace("|", " ").replace(";", " ").replace(":", " ").trim()
-            ItemRef(id.lowercase(), label)
-        }.distinctBy { it.id }
-    }
-
-    fun itemsAsText(items: List<ItemRef>) =
-        items.joinToString("\n") { if (it.label.isBlank()) it.id else "${it.label} | ${it.id}" }
-
-    fun saveSetup(clientId: String, clientSecret: String, itemsText: String) {
-        val typed = parseItems(itemsText)
+    fun saveSetup(clientId: String, clientSecret: String, drafts: List<ItemDraft>) {
+        val typed = draftsToItems(drafts).getOrElse { e ->
+            _ui.update { it.copy(error = e.message) }; return
+        }
         if (clientId.isBlank() || clientSecret.isBlank()) {
             _ui.update { it.copy(error = "Preencha Client ID e Client Secret.") }; return
         }
@@ -97,7 +88,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         syncing = false, syncStep = null,
                         error = "Credenciais OK, mas não consegui buscar suas conexões automaticamente " +
-                            "(a Pluggy deixa essa busca desligada até o suporte liberar). Cole os Item IDs por enquanto.",
+                            "(a Pluggy deixa essa busca desligada até o suporte liberar). Adicione os Item IDs por enquanto.",
                     )
                 }
                 return@launch
@@ -134,10 +125,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateItems(itemsText: String) {
-        val items = parseItems(itemsText)
+    fun updateItems(drafts: List<ItemDraft>) {
+        val items = draftsToItems(drafts).getOrElse { e ->
+            _ui.update { it.copy(error = e.message) }; return
+        }
         if (items.isEmpty()) {
-            _ui.update { it.copy(error = "Nenhum Item ID válido encontrado.") }; return
+            _ui.update { it.copy(error = "Adicione ao menos um banco com Item ID.") }; return
         }
         mutate { it.copy(items = items) }
         refresh(force = true)
