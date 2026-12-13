@@ -77,12 +77,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         items.joinToString("\n") { if (it.label.isBlank()) it.id else "${it.label} | ${it.id}" }
 
     fun saveSetup(clientId: String, clientSecret: String, itemsText: String) {
-        val items = parseItems(itemsText)
+        val typed = parseItems(itemsText)
         if (clientId.isBlank() || clientSecret.isBlank()) {
             _ui.update { it.copy(error = "Preencha Client ID e Client Secret.") }; return
-        }
-        if (items.isEmpty()) {
-            _ui.update { it.copy(error = "Informe ao menos um Item ID (formato UUID).") }; return
         }
         viewModelScope.launch {
             _ui.update { it.copy(syncing = true, syncStep = "Validando credenciais…", error = null) }
@@ -92,9 +89,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(syncing = false, syncStep = null, error = ok.exceptionOrNull()?.message ?: "Falha ao validar.") }
                 return@launch
             }
+            _ui.update { it.copy(syncStep = "Buscando suas conexões…") }
+            val found = SyncService.discoverItems(creds).orEmpty()
+            val items = mergeItems(typed, found)
+            if (items.isEmpty()) {
+                _ui.update {
+                    it.copy(
+                        syncing = false, syncStep = null,
+                        error = "Credenciais OK, mas não consegui buscar suas conexões automaticamente " +
+                            "(a Pluggy deixa essa busca desligada até o suporte liberar). Cole os Item IDs por enquanto.",
+                    )
+                }
+                return@launch
+            }
             withContext(Dispatchers.IO) { store.saveCredentials(creds) }
             _ui.update { it.copy(hasCredentials = true, syncing = false) }
             mutate { it.copy(items = items) }
+            refresh(force = true)
+        }
+    }
+
+    /** Mantém apelidos digitados e acrescenta conexões novas encontradas na Pluggy. */
+    private fun mergeItems(current: List<ItemRef>, found: List<ItemRef>): List<ItemRef> {
+        val byId = current.associateBy { it.id }.toMutableMap()
+        found.forEach { f -> if (f.id !in byId) byId[f.id] = f }
+        return byId.values.toList()
+    }
+
+    fun discoverItems() {
+        viewModelScope.launch {
+            val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
+            val found = SyncService.discoverItems(creds)
+            if (found == null) {
+                _ui.update { it.copy(error = "A busca automática ainda não está liberada na sua conta Pluggy.") }
+                return@launch
+            }
+            val merged = mergeItems(_ui.value.local.items, found)
+            if (merged.size == _ui.value.local.items.size) {
+                _ui.update { it.copy(error = "Nenhuma conexão nova encontrada.") }
+                return@launch
+            }
+            mutate { it.copy(items = merged) }
             refresh(force = true)
         }
     }
@@ -135,6 +170,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.syncing) return
         viewModelScope.launch {
             val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
+            val found = SyncService.discoverItems(creds)
+            if (found != null) {
+                val merged = mergeItems(_ui.value.local.items, found)
+                if (merged.size != _ui.value.local.items.size) mutate { it.copy(items = merged) }
+            }
             val items = _ui.value.local.items
             if (items.isEmpty()) return@launch
             _ui.update { it.copy(syncing = true, syncStep = "Atualizando…", error = null) }

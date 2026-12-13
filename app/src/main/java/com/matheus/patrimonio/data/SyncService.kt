@@ -70,6 +70,12 @@ object SyncService {
 
     suspend fun testCredentials(c: Credentials) = PluggyClient(c).auth()
 
+    /** Busca automaticamente as conexões da aplicação. null = a Pluggy não liberou essa busca. */
+    suspend fun discoverItems(c: Credentials): List<ItemRef>? =
+        runCatching { PluggyClient(c).listItems() }.getOrNull()
+            ?.map { ItemRef(it.id.lowercase(), it.connector?.name.orEmpty()) }
+            ?.distinctBy { it.id }
+
     /**
      * @param refreshOlderThan pede atualização ao banco para itens cuja última atualização
      * seja mais antiga que isso. Duration.ZERO = sempre pedir.

@@ -73,6 +73,7 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val date: String? = null,
 )
 @Serializable data class PError(val message: String? = null)
+@Serializable data class PItemsV2(val results: List<PItem> = emptyList(), val next: String? = null)
 
 val httpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -126,6 +127,22 @@ class PluggyClient(private val creds: Credentials, private val http: OkHttpClien
 
     private fun <T> page(text: String, ser: KSerializer<T>): PPage<T> =
         AppJson.decodeFromString(PPage.serializer(ser), text)
+
+    /**
+     * Lista os items (conexões) da aplicação. Endpoint opcional da Pluggy (GET /v2/items):
+     * vem desligado por padrão e precisa ser liberado pelo suporte para o seu time.
+     */
+    suspend fun listItems(): List<PItem> {
+        val out = mutableListOf<PItem>()
+        var path = "/v2/items"
+        repeat(20) {
+            val res = AppJson.decodeFromString(PItemsV2.serializer(), call("GET", path))
+            out += res.results
+            val next = res.next ?: return out
+            path = "/v2/items$next"
+        }
+        return out
+    }
 
     suspend fun item(id: String): PItem = AppJson.decodeFromString(PItem.serializer(), call("GET", "/items/$id"))
 

@@ -114,12 +114,12 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
-                items, { items = it }, label = { Text("Item IDs (um por linha)") },
+                items, { items = it }, label = { Text("Item IDs (opcional)") },
                 placeholder = { Text("Nubank | 0000…\nInter | 0000…") },
                 minLines = 3, modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "Pegue os Item IDs no dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID, depois de conectar Nubank e Inter pelo Meu Pluggy.",
+                "Deixe em branco que eu tento buscar suas conexões sozinho. Se a Pluggy ainda não liberou essa busca na sua conta, cole os IDs: dashboard → sua aplicação → Demo → ⋮ → Copiar Item ID.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
@@ -268,7 +268,10 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         SectionCard("Conexões (Item IDs)") {
             OutlinedTextField(items, { items = it }, minLines = 2, modifier = Modifier.fillMaxWidth(), label = { Text("Apelido | Item ID") })
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = { vm.updateItems(items) }, shape = RoundedCornerShape(50)) { Text("Salvar e atualizar") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.updateItems(items) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
+                OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
+            }
         }
         ErrorText(ui)
     }
