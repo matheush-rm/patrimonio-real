@@ -15,7 +15,7 @@ App Android (Kotlin + Jetpack Compose, visual estilo Nubank) que lê Nubank e In
 - Credenciais digitadas **no próprio app**, cifradas com **AES-256-GCM** usando chave do **Android Keystore**.
 - Nada de `.env`, nada no Git, nada no backup do Android (`allowBackup=false`, `noBackupFilesDir`, regras de extração vazias).
 - Só HTTPS, sem CAs de usuário, `FLAG_SECURE` (sem screenshots), sem logs em release.
-- A chave de assinatura do APK existe **só** em GitHub Secrets criptografados — não está no repositório.
+- Assinatura do APK: nunca no repositório. Se os GitHub Secrets `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` e `KEY_PASSWORD` existirem, o CI usa essa chave fixa; sem eles, cada build é assinado com uma chave temporária (aí uma versão nova só instala depois de desinstalar a anterior).
 
 ## Instalar
 
