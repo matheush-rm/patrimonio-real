@@ -157,7 +157,7 @@ class PluggyClient(private val creds: Credentials, private val http: OkHttpClien
     }
 
     suspend fun accounts(itemId: String): List<PAccount> =
-        page(call("GET", "/accounts?itemId=$itemId"), PAccount.serializer()).results
+        allPages(PAccount.serializer()) { p -> "/accounts?itemId=$itemId&page=$p" }.distinctBy { it.id }
 
     /** Transações via GET /v2/transactions com paginação por cursor (`next` é anexado como veio). */
     suspend fun transactions(accountId: String, from: LocalDate, to: LocalDate): List<PTransaction> {
@@ -186,7 +186,20 @@ class PluggyClient(private val creds: Credentials, private val http: OkHttpClien
     }
 
     suspend fun investmentTransactions(investmentId: String): List<PInvTx> =
-        page(call("GET", "/investments/$investmentId/transactions?pageSize=500"), PInvTx.serializer()).results
+        allPages(PInvTx.serializer()) { p -> "/investments/$investmentId/transactions?pageSize=500&page=$p" }
+
+    /** Percorre todas as páginas de um endpoint paginado por número de página. */
+    private suspend fun <T> allPages(ser: KSerializer<T>, path: (Int) -> String): List<T> {
+        val out = mutableListOf<T>()
+        var p = 1
+        while (true) {
+            val res = page(call("GET", path(p)), ser)
+            out += res.results
+            if (res.results.isEmpty() || p >= (res.totalPages ?: 1) || p >= 50) break
+            p++
+        }
+        return out
+    }
 }
 
 /** CDI anualizado (série 4389 do SGS/Banco Central). */
