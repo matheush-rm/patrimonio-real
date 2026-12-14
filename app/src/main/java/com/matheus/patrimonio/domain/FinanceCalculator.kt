@@ -60,6 +60,12 @@ data class Dashboard(
     // Fim do mês
     val projectedReserveEom: Double,
     val projectedRealNetWorthEom: Double,
+    /** Patrimônio hoje descontando só a fatura atual (sem parcelas futuras). */
+    val netWorthBillOnly: Double,
+    /** Fim do mês descontando só a fatura atual + gastos que ainda virão no mês. */
+    val projectedBillOnlyEom: Double,
+    /** Parcelas futuras = comprometido − fatura atual. */
+    val futureInstallments: Double,
     // Outros
     val goals: List<GoalProjection>,
     val sources: List<SourceView>,
@@ -201,10 +207,15 @@ object FinanceCalculator {
 
         // ---------- Fim do mês ----------
         val reserveEom = reserve + (monthYield - yieldToDate)
-        val realEom = reserveEom + otherCash - cardCommitted -
+        val restOfMonth = savings.salaryPending -
             max(projectedSpend - spent, 0.0) -
-            max(savings.projectedAccountSpend - savings.accountSpentThisMonth, 0.0) +
-            savings.salaryPending
+            max(savings.projectedAccountSpend - savings.accountSpentThisMonth, 0.0)
+        val cashEom = reserveEom + otherCash + restOfMonth
+        // Cenário 1: quitando tudo do cartão (fatura + parcelas futuras)
+        val realEom = cashEom - cardCommitted
+        // Cenário 2: pagando só a fatura atual e o que ainda vai gastar no mês
+        val billOnlyEom = cashEom - cardBill
+        val billOnlyToday = reserve + otherCash - cardBill
 
         // ---------- Metas ----------
         val goals = state.goals.map { g ->
@@ -244,6 +255,9 @@ object FinanceCalculator {
             savings = savings,
             projectedReserveEom = reserveEom,
             projectedRealNetWorthEom = realEom,
+            netWorthBillOnly = billOnlyToday,
+            projectedBillOnlyEom = billOnlyEom,
+            futureInstallments = max(cardCommitted - cardBill, 0.0),
             goals = goals,
             sources = views,
             cards = sync.cards,

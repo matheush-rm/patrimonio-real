@@ -291,15 +291,40 @@ private fun CardSpendCard(d: Dashboard, hide: Boolean) {
 @Composable
 private fun EndOfMonthCard(d: Dashboard, hide: Boolean) {
     SectionCard("Até o fim do mês", Icons.Filled.CalendarMonth) {
-        StatRow("Reserva só com rendimento", Fmt.money(d.projectedReserveEom, hide), hint = "saldo atual + rendimento restante")
-        StatRow(
-            "Patrimônio real esperado",
-            Fmt.money(d.projectedRealNetWorthEom, hide),
-            if (d.projectedRealNetWorthEom >= d.realNetWorth) Positive else Negative,
-            hint = "+ salário a receber − gastos previstos (cartão e conta)",
+        Text(
+            "Saldo de hoje + rendimento restante + salário a receber − o que ainda deve gastar no cartão e na conta.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        StatRow("Variação esperada", Fmt.signed(d.projectedRealNetWorthEom - d.realNetWorth, hide))
+        Spacer(Modifier.height(12.dp))
+        ScenarioBlock(
+            title = "Pagando só a fatura",
+            hint = "desconta a fatura atual e os gastos do mês; parcelas futuras ficam para depois",
+            today = d.netWorthBillOnly, eom = d.projectedBillOnlyEom, hide = hide,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
+        ScenarioBlock(
+            title = "Quitando o cartão inteiro",
+            hint = "desconta também ${Fmt.money(d.futureInstallments, hide)} de parcelas futuras",
+            today = d.realNetWorth, eom = d.projectedRealNetWorthEom, hide = hide,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
+        StatRow("Reserva só com rendimento", Fmt.money(d.projectedReserveEom, hide), hint = "sem gastos nem entradas")
     }
+}
+
+@Composable
+private fun ScenarioBlock(title: String, hint: String, today: Double, eom: Double, hide: Boolean) {
+    Text(title, style = MaterialTheme.typography.titleSmall)
+    Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(4.dp))
+    StatRow("Hoje", Fmt.money(today, hide))
+    StatRow("No fim do mês", Fmt.money(eom, hide))
+    val delta = eom - today
+    StatRow(
+        "Variação até o fim do mês", Fmt.signed(delta, hide),
+        if (delta >= 0) Positive else Negative,
+        hint = if (delta >= 0) "você termina o mês com mais do que tem hoje" else "você termina o mês com menos do que tem hoje",
+    )
 }
 
 @Composable
