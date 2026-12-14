@@ -18,6 +18,19 @@ data class SourceView(
     val monthYield: Double,
 )
 
+enum class ContributionSource { SALARY, HISTORY, RESERVE_GROWTH, NONE }
+
+data class ReserveProjection(
+    /** Mês atual (valor de hoje) + 6 meses à frente. */
+    val points: List<MonthPoint>,
+    /** Mesmo horizonte, sem aportes (só rendimento). */
+    val yieldOnly: List<MonthPoint>,
+    val monthlyContribution: Double,
+    val source: ContributionSource,
+    val totalYield: Double,
+    val totalContributions: Double,
+)
+
 data class GoalProjection(
     val goal: Goal,
     val progress: Double,
@@ -68,6 +81,7 @@ data class Dashboard(
     val futureInstallments: Double,
     // Outros
     val goals: List<GoalProjection>,
+    val projection: ReserveProjection,
     val sources: List<SourceView>,
     val cards: List<CardInfo>,
 )
@@ -119,6 +133,44 @@ object FinanceCalculator {
             w * currentPace + (1 - w) * (historicalMonthlyAvg / daysInMonth)
         }
         return spent + remaining * pace
+    }
+
+    /**
+     * Projeta a reserva mês a mês: R(k+1) = R(k)·(1+r) + C.
+     * Aporte C, na ordem: salário − média do cartão − média de saídas da conta (extras não entram, pois variam);
+     * senão, a média do que sobrou nos meses passados; senão, o crescimento médio da reserva menos o rendimento.
+     */
+    fun projectReserve(
+        reserve: Double,
+        rate: Double,
+        salary: Double?,
+        avgCardSpend: Double?,
+        avgAccountSpend: Double?,
+        avgPastSavings: Double?,
+        reserveGrowthContribution: Double?,
+        from: YearMonth,
+        months: Int = 6,
+    ): ReserveProjection {
+        val (c, src) = when {
+            salary != null -> (salary - (avgCardSpend ?: 0.0) - (avgAccountSpend ?: 0.0)) to ContributionSource.SALARY
+            avgPastSavings != null -> avgPastSavings to ContributionSource.HISTORY
+            reserveGrowthContribution != null -> reserveGrowthContribution to ContributionSource.RESERVE_GROWTH
+            else -> 0.0 to ContributionSource.NONE
+        }
+        val pts = mutableListOf(MonthPoint(from, reserve, partial = true))
+        val only = mutableListOf(MonthPoint(from, reserve, partial = true))
+        var r = reserve
+        var y = reserve
+        var yieldSum = 0.0
+        for (k in 1..months) {
+            val gain = max(r, 0.0) * rate
+            yieldSum += gain
+            r = max(r + gain + c, 0.0)
+            y += y * rate
+            pts += MonthPoint(from.plusMonths(k.toLong()), r)
+            only += MonthPoint(from.plusMonths(k.toLong()), y)
+        }
+        return ReserveProjection(pts, only, c, src, yieldSum, c * months)
     }
 
     fun compute(sync: SyncData, state: LocalState, today: LocalDate): Dashboard {
@@ -217,6 +269,18 @@ object FinanceCalculator {
         val billOnlyEom = cashEom - cardBill
         val billOnlyToday = reserve + otherCash - cardBill
 
+        // ---------- Próximos 6 meses ----------
+        val projection = projectReserve(
+            reserve = reserve,
+            rate = monthlyRate,
+            salary = state.salary?.takeIf { it > 0 && state.salaryDay != null },
+            avgCardSpend = avgSpend,
+            avgAccountSpend = savings.avgAccountSpend,
+            avgPastSavings = savings.avgPastSavings,
+            reserveGrowthContribution = avgIncrease?.let { netContribution },
+            from = currentMonth,
+        )
+
         // ---------- Metas ----------
         val goals = state.goals.map { g ->
             val n = monthsToGoal(reserve, g.target, monthlyRate, netContribution)
@@ -259,6 +323,7 @@ object FinanceCalculator {
             projectedBillOnlyEom = billOnlyEom,
             futureInstallments = max(cardCommitted - cardBill, 0.0),
             goals = goals,
+            projection = projection,
             sources = views,
             cards = sync.cards,
         )

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
+import com.matheus.patrimonio.domain.ContributionSource
 import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.UiState
@@ -97,6 +99,7 @@ fun HomeScreen(
             d?.let { dash ->
                 ui.local.lastSync?.warnings?.forEach { w -> item { Banner(w, Warning, null) } }
                 item { ReserveCard(dash, hide) }
+                item { ProjectionCard(dash, hide) { onNavigate(Screen.SETTINGS) } }
                 item { SavingsCard(dash, hide) { onNavigate(Screen.SETTINGS) } }
                 item { CardSpendCard(dash, hide) }
                 item { EndOfMonthCard(dash, hide) }
@@ -250,6 +253,47 @@ private fun SavingsCard(d: Dashboard, hide: Boolean, onSetSalary: () -> Unit) {
                 projectedLast = null,
                 average = s.avgPastSavings?.takeIf { it > 0 },
             )
+        }
+    }
+}
+
+@Composable
+private fun ProjectionCard(d: Dashboard, hide: Boolean, onSetSalary: () -> Unit) {
+    val p = d.projection
+    val end = p.points.last()
+    SectionCard("Reserva nos próximos 6 meses", Icons.Filled.Timeline) {
+        Text("Em ${Fmt.monthYear(end.month).lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Fmt.money(end.value, hide), style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "${Fmt.signed(end.value - d.reserve, hide)} em relação a hoje",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (end.value >= d.reserve) Positive else Negative,
+        )
+        Spacer(Modifier.height(14.dp))
+        LineChart(values = p.points.map { it.value }, labels = p.points.map { Fmt.month(it.month) })
+        Spacer(Modifier.height(10.dp))
+        StatRow(
+            "Aporte por mês considerado", Fmt.signed(p.monthlyContribution, hide),
+            if (p.monthlyContribution >= 0) Positive else Negative,
+            hint = when (p.source) {
+                ContributionSource.SALARY -> "salário − média do cartão − média de saídas da conta (extras não entram)"
+                ContributionSource.HISTORY -> "média do que sobrou nos últimos meses"
+                ContributionSource.RESERVE_GROWTH -> "crescimento médio da reserva menos o rendimento"
+                ContributionSource.NONE -> "sem histórico ainda, só rendimento"
+            },
+        )
+        StatRow("Rendimento acumulado", Fmt.signed(p.totalYield, hide), Positive)
+        StatRow("Aportes acumulados", Fmt.signed(p.totalContributions, hide))
+        StatRow("Só com rendimento, sem aportes", Fmt.money(p.yieldOnly.last().value, hide))
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+        p.points.drop(1).forEach { pt ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(Fmt.monthYear(pt.month), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text(Fmt.money(pt.value, hide), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (p.source != ContributionSource.SALARY) {
+            TextButton(onClick = onSetSalary) { Text("Informar salário para projetar melhor") }
         }
     }
 }

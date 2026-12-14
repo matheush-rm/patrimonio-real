@@ -33,3 +33,20 @@ class SourceGroupsTest {
         assertEquals(350.0, turbo.total, 1e-9)
     }
 }
+
+class ProjectionTest {
+    @Test fun projection_compoundsWithContribution() {
+        val p = FinanceCalculator.projectReserve(
+            reserve = 10_000.0, rate = 0.01, salary = 5_000.0, avgCardSpend = 2_000.0,
+            avgAccountSpend = 1_000.0, avgPastSavings = null, reserveGrowthContribution = null,
+            from = java.time.YearMonth.of(2026, 12),
+        )
+        assertEquals(ContributionSource.SALARY, p.source)
+        assertEquals(2_000.0, p.monthlyContribution, 1e-9)
+        assertEquals(7, p.points.size)
+        // FV = R(1+r)^n + C((1+r)^n − 1)/r
+        val f = Math.pow(1.01, 6.0)
+        assertEquals(10_000 * f + 2_000 * (f - 1) / 0.01, p.points.last().value, 1e-6)
+        assertEquals(10_000 * f, p.yieldOnly.last().value, 1e-6)
+    }
+}
