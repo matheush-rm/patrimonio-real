@@ -164,8 +164,10 @@ object SyncService {
                 .onFailure { warnings += "$institution: não consegui ler investimentos/caixinhas." }
                 .getOrDefault(emptyList())
             for (inv in investments) {
-                val bal = inv.balance ?: 0.0
-                if (inv.status == "TOTAL_WITHDRAWAL" || bal <= 0.005) continue
+                // Bruto (igual ao app do banco); líquido guardado à parte
+                val gross = inv.amount ?: inv.balance ?: 0.0
+                val net = inv.balance ?: inv.amountWithdrawal ?: gross
+                if (inv.status == "TOTAL_WITHDRAWAL" || gross <= 0.005) continue
                 val cdiPct = inv.rate?.takeIf { inv.rateType.orEmpty().uppercase() in setOf("CDI", "SELIC") }
                 sources += Source(
                     id = inv.id,
@@ -173,7 +175,8 @@ object SyncService {
                     institution = institution,
                     name = inv.name ?: "Investimento",
                     kind = SourceKind.INVESTMENT,
-                    balance = bal,
+                    balance = gross,
+                    netBalance = net,
                     rate = RateInfo(cdiPercent = cdiPct, annualRate = inv.annualRate, lastMonthRate = inv.lastMonthRate),
                 )
                 runCatching { client.investmentTransactions(inv.id) }.getOrNull()

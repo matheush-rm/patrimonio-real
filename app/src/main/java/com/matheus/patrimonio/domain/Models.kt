@@ -67,7 +67,10 @@ data class Source(
     val institution: String,
     val name: String,
     val kind: SourceKind,
+    /** Saldo bruto, como o banco mostra. */
     val balance: Double,
+    /** Saldo líquido de IR/IOF (só investimentos). */
+    val netBalance: Double? = null,
     val rate: RateInfo = RateInfo(),
 )
 

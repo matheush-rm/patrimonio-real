@@ -32,6 +32,8 @@ data class Dashboard(
     // Patrimônio
     val realNetWorth: Double,
     val reserve: Double,
+    /** Reserva se resgatasse tudo hoje (descontando IR/IOF). */
+    val reserveNet: Double,
     val otherCash: Double,
     val cardBill: Double,
     val cardCommitted: Double,
@@ -130,6 +132,7 @@ object FinanceCalculator {
         val cash = views.filter { it.source.kind != SourceKind.CREDIT_CARD }
         val reserveViews = cash.filter { it.inReserve }
         val reserve = reserveViews.sumOf { it.source.balance }
+        val reserveNet = reserveViews.sumOf { it.source.netBalance ?: it.source.balance }
         val otherCash = cash.filterNot { it.inReserve }.sumOf { it.source.balance }
 
         // ---------- Cartão ----------
@@ -219,6 +222,7 @@ object FinanceCalculator {
             today = today,
             realNetWorth = realNetWorth,
             reserve = reserve,
+            reserveNet = reserveNet,
             otherCash = otherCash,
             cardBill = cardBill,
             cardCommitted = cardCommitted,

@@ -178,6 +178,12 @@ private fun ReserveCard(d: Dashboard, hide: Boolean) {
     SectionCard("Reserva", Icons.Filled.Savings) {
         Text(Fmt.money(d.reserve, hide), style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(2.dp))
+        if (d.reserve - d.reserveNet > 0.5) {
+            Text(
+                "Líquido de IR se resgatar hoje: ${Fmt.money(d.reserveNet, hide)}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             "Rende ~${Fmt.pct(d.monthlyYieldRate)} a.m. · ${Fmt.pct(d.annualYieldRate, 1)} a.a. (bruto)",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -57,7 +57,11 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val name: String? = null,
     val type: String? = null,
     val subtype: String? = null,
+    /** Líquido (já descontado IR/IOF). */
     val balance: Double? = null,
+    /** Bruto — é o valor que o app do banco mostra. */
+    val amount: Double? = null,
+    val amountWithdrawal: Double? = null,
     val rate: Double? = null,
     val rateType: String? = null,
     val annualRate: Double? = null,
@@ -168,8 +172,18 @@ class PluggyClient(private val creds: Credentials, private val http: OkHttpClien
         return out
     }
 
-    suspend fun investments(itemId: String): List<PInvestment> =
-        page(call("GET", "/investments?itemId=$itemId&pageSize=100"), PInvestment.serializer()).results
+    /** Lista todos os investimentos do item, percorrendo todas as páginas. */
+    suspend fun investments(itemId: String): List<PInvestment> {
+        val out = mutableListOf<PInvestment>()
+        var p = 1
+        while (true) {
+            val res = page(call("GET", "/investments?itemId=$itemId&pageSize=500&page=$p"), PInvestment.serializer())
+            out += res.results
+            if (res.results.isEmpty() || p >= (res.totalPages ?: 1) || p >= 20) break
+            p++
+        }
+        return out.distinctBy { it.id }
+    }
 
     suspend fun investmentTransactions(investmentId: String): List<PInvTx> =
         page(call("GET", "/investments/$investmentId/transactions?pageSize=500"), PInvTx.serializer()).results
