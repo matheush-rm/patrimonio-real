@@ -52,7 +52,7 @@ class FinanceCalculatorTest {
             windowStart = "2026-06-01",
             sources = listOf(
                 Source("nu-acc", "nu", "Nubank", "Conta", SourceKind.CHECKING, 1_000.0),
-                Source("nu-cx", "nu", "Nubank", "Caixinha", SourceKind.INVESTMENT, 50_000.0, RateInfo(cdiPercent = 100.0)),
+                Source("nu-cx", "nu", "Nubank", "Caixinha", SourceKind.INVESTMENT, 50_000.0, rate = RateInfo(cdiPercent = 100.0)),
                 Source("nu-cc", "nu", "Nubank", "Cartão", SourceKind.CREDIT_CARD, 3_000.0),
             ),
             cards = listOf(CardInfo("nu-cc", "Nubank", "Cartão", creditLimit = 20_000.0, available = 15_000.0, billBalance = 3_000.0)),
