@@ -375,6 +375,29 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
             }
         }
+        ui.dashboard?.savings?.cardPaymentCandidates?.takeIf { it.isNotEmpty() }?.let { cands ->
+            SectionCard("Cartões de outros bancos", Icons.Filled.CreditCard) {
+                Text(
+                    "Pagamentos de fatura que achei no extrato. Ligue os que são de cartões que NÃO estão conectados aqui " +
+                        "(ex.: cartão de outro banco pago pela sua conta). Eles passam a contar como gasto no cartão. " +
+                        "Não ligue a fatura de um cartão conectado, senão o gasto conta duas vezes.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                cands.forEach { c ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(c.description, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "~${Fmt.money(c.avgMonthly, ui.local.hideValues)}/mês · ${c.months} ${if (c.months == 1) "mês" else "meses"}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = c.external, onCheckedChange = { vm.setExternalCard(c.key, it) })
+                    }
+                }
+            }
+        }
         SectionCard("Salário") {
             Text(
                 "Valor líquido que cai na conta e o dia em que costuma cair. Extras eu identifico sozinho no extrato " +

@@ -40,7 +40,7 @@ class CashFlowTest {
             Flow("nu", "2026-12-10", -400.0, "Boleto"),
         )
         val st = LocalState(salary = 8_000.0, salaryDay = 5)
-        val v = CashFlow.compute(sync(flows), st, LocalDate.of(2026, 12, 15), LocalDate.of(2026, 6, 1), 300.0, 4_000.0, emptyMap())
+        val v = CashFlow.compute(sync(flows), st, LocalDate.of(2026, 12, 15), LocalDate.of(2026, 6, 1), yieldThisMonth = 300.0, yieldToDate = 0.0, connectedCardSpent = 0.0, connectedCardProjected = 4_000.0, connectedCardAvg = null, cardSpendByMonth = emptyMap())
         assertEquals(8_000.0, v.salaryReceived, 1e-6)
         assertEquals(0.0, v.salaryPending, 1e-6)
         assertEquals(1_200.0, v.extrasReceived, 1e-6)
@@ -51,7 +51,7 @@ class CashFlowTest {
     @Test fun salaryPending_beforePayday() {
         val flows = listOf(Flow("nu", "2026-12-02", 500.0, "Pix recebido"))
         val st = LocalState(salary = 8_000.0, salaryDay = 20)
-        val v = CashFlow.compute(sync(flows), st, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 6, 1), 0.0, 0.0, emptyMap())
+        val v = CashFlow.compute(sync(flows), st, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 6, 1), yieldThisMonth = 0.0, yieldToDate = 0.0, connectedCardSpent = 0.0, connectedCardProjected = 0.0, connectedCardAvg = null, cardSpendByMonth = emptyMap())
         assertEquals(8_000.0, v.salaryPending, 1e-6)
         assertEquals(500.0, v.extrasReceived, 1e-6)
         assertEquals(8_500.0, v.income, 1e-6)
@@ -60,8 +60,24 @@ class CashFlowTest {
 
     @Test fun salaryLate_whenWellPastPayday() {
         val st = LocalState(salary = 8_000.0, salaryDay = 5)
-        val v = CashFlow.compute(sync(emptyList()), st, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 6, 1), 0.0, 0.0, emptyMap())
+        val v = CashFlow.compute(sync(emptyList()), st, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 6, 1), yieldThisMonth = 0.0, yieldToDate = 0.0, connectedCardSpent = 0.0, connectedCardProjected = 0.0, connectedCardAvg = null, cardSpendByMonth = emptyMap())
         assertTrue(v.salaryLate)
         assertEquals(8_000.0, v.salaryPending, 1e-6)
+    }
+
+    @Test fun externalCard_countsWhenMarked() {
+        val flows = listOf(
+            Flow("nu", "2026-11-10", -900.0, "Pagamento de fatura Itaú 1234"),
+            Flow("nu", "2026-12-10", -1_100.0, "Pagamento de fatura Itaú 5678"),
+        )
+        val key = CashFlow.paymentKey("Pagamento de fatura Itaú 1234")
+        val st = LocalState(externalCardKeys = setOf(key))
+        val v = CashFlow.compute(sync(flows), st, LocalDate.of(2026, 12, 15), LocalDate.of(2026, 6, 1),
+            yieldThisMonth = 0.0, yieldToDate = 0.0, connectedCardSpent = 200.0, connectedCardProjected = 500.0,
+            connectedCardAvg = 400.0, cardSpendByMonth = emptyMap())
+        assertEquals(1, v.cardPaymentCandidates.size)
+        assertEquals(1_100.0, v.externalCardPaid, 1e-6)
+        assertEquals(1_300.0, v.cardSpentSoFar, 1e-6)
+        assertEquals(1_600.0, v.projectedCardSpend, 1e-6)
     }
 }

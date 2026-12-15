@@ -255,12 +255,18 @@ object FinanceCalculator {
         val spendHistory = spendPast + MonthPoint(currentMonth, spent, partial = true)
 
         // ---------- Quanto vou guardar ----------
-        val savings = CashFlow.compute(sync, state, today, windowStart, monthYield, projectedSpend, spendByMonth)
+        val savings = CashFlow.compute(
+            sync, state, today, windowStart,
+            yieldThisMonth = monthYield, yieldToDate = yieldToDate,
+            connectedCardSpent = spent, connectedCardProjected = projectedSpend, connectedCardAvg = avgSpend,
+            cardSpendByMonth = spendByMonth,
+        )
 
         // ---------- Fim do mês ----------
         val reserveEom = reserve + (monthYield - yieldToDate)
         val restOfMonth = savings.salaryPending -
             max(projectedSpend - spent, 0.0) -
+            savings.externalCardPending -
             max(savings.projectedAccountSpend - savings.accountSpentThisMonth, 0.0)
         val cashEom = reserveEom + otherCash + restOfMonth
         // Cenário 1: quitando tudo do cartão (fatura + parcelas futuras)
@@ -274,7 +280,7 @@ object FinanceCalculator {
             reserve = reserve,
             rate = monthlyRate,
             salary = state.salary?.takeIf { it > 0 && state.salaryDay != null },
-            avgCardSpend = avgSpend,
+            avgCardSpend = savings.avgCardSpend,
             avgAccountSpend = savings.avgAccountSpend,
             avgPastSavings = savings.avgPastSavings,
             reserveGrowthContribution = avgIncrease?.let { netContribution },

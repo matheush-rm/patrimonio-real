@@ -10,6 +10,15 @@ enum class FlowClass { INTERNAL, CARD_PAYMENT, YIELD, INCOME, EXPENSE }
 
 data class ClassifiedFlow(val flow: Flow, val date: LocalDate, val cls: FlowClass)
 
+/** Pagamento de fatura detectado no extrato, agrupado pela descrição. */
+data class CardPaymentCandidate(
+    val key: String,
+    val description: String,
+    val avgMonthly: Double,
+    val months: Int,
+    val external: Boolean,
+)
+
 data class SavingsView(
     val salaryConfigured: Boolean,
     val salaryExpected: Double?,
@@ -24,13 +33,26 @@ data class SavingsView(
     val extrasReceived: Double,
     /** Renda considerada no mês: salário (recebido ou a receber) + extras já recebidos. */
     val income: Double,
+    /** Só o que já entrou de fato. */
+    val incomeSoFar: Double,
     val accountSpentThisMonth: Double,
     val avgAccountSpend: Double?,
     val projectedAccountSpend: Double,
     val yieldThisMonth: Double,
+    val yieldToDate: Double,
+    // Cartões: conectados + de outros bancos (pagos pela conta)
+    val cardSpentSoFar: Double,
     val projectedCardSpend: Double,
-    /** Renda + rendimento − cartão previsto − saídas da conta previstas. */
+    val avgCardSpend: Double?,
+    val externalCardPaid: Double,
+    val externalCardPending: Double,
+    val cardPaymentCandidates: List<CardPaymentCandidate>,
+    /** Até agora: só o que já entrou e já foi gasto. */
+    val savedSoFar: Double,
+    /** Previsto pelo ritmo deste mês misturado com o histórico. */
     val projectedSavings: Double,
+    /** Previsto pela média de gastos dos meses anteriores. */
+    val projectedSavingsAvg: Double?,
     val savingsRate: Double?,
     val avgPastSavings: Double?,
     val savingsHistory: List<MonthPoint>,
@@ -102,13 +124,26 @@ object CashFlow {
             .minByOrNull { abs(it.flow.amount - salary) }
     }
 
+    /** Chave estável para agrupar pagamentos de fatura pela descrição (sem números e pontuação). */
+    fun paymentKey(description: String): String =
+        description.lowercase()
+            .substringBefore(" · ")
+            .replace(Regex("[0-9]"), " ")
+            .replace(Regex("[^\\p{L} ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(48)
+
     fun compute(
         sync: SyncData,
         state: LocalState,
         today: LocalDate,
         windowStart: LocalDate,
         yieldThisMonth: Double,
-        projectedCardSpend: Double,
+        yieldToDate: Double,
+        connectedCardSpent: Double,
+        connectedCardProjected: Double,
+        connectedCardAvg: Double?,
         cardSpendByMonth: Map<YearMonth, Double>,
     ): SavingsView {
         val month = YearMonth.from(today)
@@ -143,10 +178,42 @@ object CashFlow {
         val avgAccount = pastMonths.takeIf { it.isNotEmpty() }?.map { expenseByMonth[it] ?: 0.0 }?.average()
         val projectedAccount = FinanceCalculator.projectMonthSpend(accountSpent, dom, dim, avgAccount)
 
-        val projectedSavings = income + yieldThisMonth - projectedCardSpend - projectedAccount
+        // Faturas de cartões de outros bancos (não conectados), pagas pela conta
+        val payments = classified.filter { it.cls == FlowClass.CARD_PAYMENT }
+        val candidates = payments.groupBy { paymentKey(it.flow.description) }.map { (k, l) ->
+            val byM = l.groupBy { YearMonth.from(it.date) }
+            CardPaymentCandidate(
+                key = k,
+                description = l.first().flow.description.substringBefore(" · ").ifBlank { "Pagamento de fatura" },
+                avgMonthly = byM.values.map { m -> m.sumOf { abs(it.flow.amount) } }.average(),
+                months = byM.size,
+                external = k in state.externalCardKeys,
+            )
+        }.sortedByDescending { it.avgMonthly * it.months }
+        val externalByMonth = sumBy(payments.filter { paymentKey(it.flow.description) in state.externalCardKeys })
+        val externalPaid = externalByMonth[month] ?: 0.0
+        val externalAvg = pastMonths.takeIf { it.isNotEmpty() && state.externalCardKeys.isNotEmpty() }
+            ?.map { externalByMonth[it] ?: 0.0 }?.average()
+        // Fatura costuma ser paga uma vez por mês: se ainda não pagou, espero a média
+        val externalProjected = if (externalPaid > 0) externalPaid else (externalAvg ?: 0.0)
+        val externalPending = max(externalProjected - externalPaid, 0.0)
+
+        val cardSpentSoFar = connectedCardSpent + externalPaid
+        val projectedCard = connectedCardProjected + externalProjected
+        val avgCard = if (connectedCardAvg == null && externalAvg == null) null else (connectedCardAvg ?: 0.0) + (externalAvg ?: 0.0)
+
+        val incomeSoFar = salaryReceived + extras
+        val savedSoFar = (if (salary != null) incomeSoFar else incomeThisMonth) + yieldToDate - cardSpentSoFar - accountSpent
+        val projectedSavings = income + yieldThisMonth - projectedCard - projectedAccount
+        val projectedSavingsAvg = if (avgCard == null && avgAccount == null) null
+            else income + yieldThisMonth - (avgCard ?: projectedCard) - (avgAccount ?: projectedAccount)
 
         val history = pastMonths.map { ym ->
-            MonthPoint(ym, (incomeByMonth[ym] ?: 0.0) - (cardSpendByMonth[ym] ?: 0.0) - (expenseByMonth[ym] ?: 0.0))
+            MonthPoint(
+                ym,
+                (incomeByMonth[ym] ?: 0.0) - (cardSpendByMonth[ym] ?: 0.0) -
+                    (externalByMonth[ym] ?: 0.0) - (expenseByMonth[ym] ?: 0.0),
+            )
         }
 
         return SavingsView(
@@ -158,12 +225,21 @@ object CashFlow {
             salaryLate = salaryLate,
             extrasReceived = extras,
             income = income,
+            incomeSoFar = if (salary != null) incomeSoFar else incomeThisMonth,
             accountSpentThisMonth = accountSpent,
             avgAccountSpend = avgAccount,
             projectedAccountSpend = projectedAccount,
             yieldThisMonth = yieldThisMonth,
-            projectedCardSpend = projectedCardSpend,
+            yieldToDate = yieldToDate,
+            cardSpentSoFar = cardSpentSoFar,
+            projectedCardSpend = projectedCard,
+            avgCardSpend = avgCard,
+            externalCardPaid = externalPaid,
+            externalCardPending = externalPending,
+            cardPaymentCandidates = candidates,
+            savedSoFar = savedSoFar,
             projectedSavings = projectedSavings,
+            projectedSavingsAvg = projectedSavingsAvg,
             savingsRate = if (income > 0) projectedSavings / income else null,
             avgPastSavings = history.takeIf { it.isNotEmpty() }?.map { it.value }?.average(),
             savingsHistory = history + MonthPoint(month, projectedSavings, partial = true),

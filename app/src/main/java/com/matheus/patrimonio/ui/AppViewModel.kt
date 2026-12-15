@@ -218,6 +218,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCdiFallback(v: Double) = mutate { it.copy(cdiFallback = v) }
 
+    fun setExternalCard(key: String, external: Boolean) = mutate {
+        it.copy(externalCardKeys = if (external) it.externalCardKeys + key else it.externalCardKeys - key)
+    }
+
     fun setSalary(value: Double?, day: Int?) = mutate {
         it.copy(salary = value?.takeIf { v -> v > 0 }, salaryDay = day?.coerceIn(1, 31))
     }

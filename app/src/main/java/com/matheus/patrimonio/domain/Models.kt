@@ -47,6 +47,8 @@ data class LocalState(
     val salary: Double? = null,
     /** Dia do mês em que o salário costuma cair. */
     val salaryDay: Int? = null,
+    /** Pagamentos de fatura (chave da descrição) que são de cartões de outros bancos, não conectados. */
+    val externalCardKeys: Set<String> = emptySet(),
     val lastSync: SyncData? = null,
 )
 

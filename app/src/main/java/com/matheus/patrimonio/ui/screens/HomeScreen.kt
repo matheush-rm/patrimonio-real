@@ -42,6 +42,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.FilterChip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -211,40 +216,84 @@ private fun ReserveCard(d: Dashboard, hide: Boolean) {
     }
 }
 
+private enum class SavingsMode(val label: String) { SO_FAR("Até agora"), PACE("Ritmo do mês"), AVERAGE("Média dos meses") }
+
 @Composable
 private fun SavingsCard(d: Dashboard, hide: Boolean, onSetSalary: () -> Unit) {
     val s = d.savings
+    var mode by remember { mutableStateOf(SavingsMode.PACE) }
+    val modes = SavingsMode.entries.filter { it != SavingsMode.AVERAGE || s.projectedSavingsAvg != null }
+    val headline = when (mode) {
+        SavingsMode.SO_FAR -> s.savedSoFar
+        SavingsMode.PACE -> s.projectedSavings
+        SavingsMode.AVERAGE -> s.projectedSavingsAvg ?: s.projectedSavings
+    }
     SectionCard("Quanto vou guardar no mês", Icons.Filled.AccountBalanceWallet) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            modes.forEach { m ->
+                FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label, style = MaterialTheme.typography.labelMedium) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
-            Fmt.signed(s.projectedSavings, hide),
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (s.projectedSavings >= 0) Positive else Negative,
+            when (mode) {
+                SavingsMode.SO_FAR -> "Guardado até hoje, só com o que já entrou e já foi gasto"
+                SavingsMode.PACE -> "Previsto para o mês: ritmo de gastos deste mês + seu histórico"
+                SavingsMode.AVERAGE -> "Previsto para o mês: gastos iguais à média dos últimos meses"
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        s.savingsRate?.let {
-            Text(
-                "${Fmt.pct(it, 0)} da renda do mês" + (s.avgPastSavings?.let { a -> " · média ${Fmt.signed(a, hide)}/mês" } ?: ""),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Text(Fmt.signed(headline, hide), style = MaterialTheme.typography.headlineMedium, color = if (headline >= 0) Positive else Negative)
+        if (mode != SavingsMode.SO_FAR) {
+            s.savingsRate?.let {
+                Text(
+                    "${Fmt.pct(headline / s.income.coerceAtLeast(0.01), 0)} da renda do mês" +
+                        (s.avgPastSavings?.let { a -> " · média ${Fmt.signed(a, hide)}/mês" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
-        if (s.salaryConfigured) {
-            val salaryLabel = when {
-                s.salaryReceived > 0 -> "Salário (recebido ✓)"
-                s.salaryLate -> "Salário (atrasado? não achei no extrato)"
-                else -> "Salário (cai dia ${s.salaryDay})"
-            }
-            StatRow(salaryLabel, Fmt.signed(if (s.salaryReceived > 0) s.salaryReceived else s.salaryPending, hide), Positive)
-            StatRow("Extras recebidos", Fmt.signed(s.extrasReceived, hide), Positive, hint = "só o que já entrou; extras futuros não são previstos")
+
+        // Entradas
+        if (mode == SavingsMode.SO_FAR) {
+            StatRow("Entradas recebidas", Fmt.signed(s.incomeSoFar, hide), Positive, hint = if (s.salaryPending > 0) "salário ainda não caiu" else null)
+            StatRow("Rendimento até hoje", Fmt.signed(s.yieldToDate, hide), Positive)
         } else {
-            StatRow("Entradas do mês até agora", Fmt.signed(s.income, hide), Positive, hint = "informe o salário para incluir o que ainda vai cair")
-            TextButton(onClick = onSetSalary) { Text("Informar salário") }
+            if (s.salaryConfigured) {
+                val salaryLabel = when {
+                    s.salaryReceived > 0 -> "Salário (recebido ✓)"
+                    s.salaryLate -> "Salário (atrasado? não achei no extrato)"
+                    else -> "Salário (cai dia ${s.salaryDay})"
+                }
+                StatRow(salaryLabel, Fmt.signed(if (s.salaryReceived > 0) s.salaryReceived else s.salaryPending, hide), Positive)
+                StatRow("Extras recebidos", Fmt.signed(s.extrasReceived, hide), Positive, hint = "só o que já entrou; extras futuros não são previstos")
+            } else {
+                StatRow("Entradas do mês até agora", Fmt.signed(s.income, hide), Positive, hint = "informe o salário para incluir o que ainda vai cair")
+                TextButton(onClick = onSetSalary) { Text("Informar salário") }
+            }
+            StatRow("Rendimento da reserva", Fmt.signed(s.yieldThisMonth, hide), Positive)
         }
-        StatRow("Rendimento da reserva", Fmt.signed(s.yieldThisMonth, hide), Positive)
-        StatRow("Cartão (previsto no mês)", Fmt.signed(-s.projectedCardSpend, hide), Negative)
-        StatRow(
-            "Saídas da conta (previsto)", Fmt.signed(-s.projectedAccountSpend, hide), Negative,
-            hint = "Pix, boletos e débitos; sem fatura e sem transferências entre suas contas",
-        )
+
+        // Saídas
+        val ext = if (s.externalCardPaid > 0 || s.externalCardPending > 0) "inclui cartões de outros bancos" else "só cartões conectados"
+        when (mode) {
+            SavingsMode.SO_FAR -> {
+                StatRow("Cartões até agora", Fmt.signed(-s.cardSpentSoFar, hide), Negative, hint = ext)
+                StatRow("Saídas da conta até agora", Fmt.signed(-s.accountSpentThisMonth, hide), Negative, hint = "Pix, boletos e débitos")
+            }
+            SavingsMode.PACE -> {
+                StatRow("Cartões (previsto no mês)", Fmt.signed(-s.projectedCardSpend, hide), Negative, hint = ext)
+                StatRow("Saídas da conta (previsto)", Fmt.signed(-s.projectedAccountSpend, hide), Negative, hint = "Pix, boletos e débitos; sem fatura e sem transferências entre suas contas")
+            }
+            SavingsMode.AVERAGE -> {
+                StatRow("Cartões (média mensal)", Fmt.signed(-(s.avgCardSpend ?: s.projectedCardSpend), hide), Negative, hint = ext)
+                StatRow("Saídas da conta (média mensal)", Fmt.signed(-(s.avgAccountSpend ?: s.projectedAccountSpend), hide), Negative)
+            }
+        }
+        if (s.cardPaymentCandidates.any { !it.external } && s.externalCardPaid == 0.0 && s.externalCardPending == 0.0) {
+            TextButton(onClick = onSetSalary) { Text("Tem cartão de outro banco? Marque em Ajustes") }
+        }
         if (s.savingsHistory.size >= 2) {
             Spacer(Modifier.height(14.dp))
             SpendBars(
@@ -311,6 +360,13 @@ private fun CardSpendCard(d: Dashboard, hide: Boolean) {
             StatRow("Projeção vs. média", Fmt.signedPct(diff), if (diff <= 0) Positive else Negative)
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+        if (d.savings.externalCardPaid > 0 || d.savings.externalCardPending > 0) {
+            StatRow(
+                "Cartões de outros bancos", Fmt.money(d.savings.externalCardPaid + d.savings.externalCardPending, hide),
+                hint = if (d.savings.externalCardPending > 0) "fatura deste mês ainda não paga, estimada pela média" else "fatura paga este mês",
+            )
+            StatRow("Total no mês (todos os cartões)", Fmt.money(d.savings.projectedCardSpend, hide), hint = "previsto")
+        }
         StatRow("Fatura atual", Fmt.money(d.cardBill, hide))
         StatRow("Comprometido total", Fmt.money(d.cardCommitted, hide), hint = "limite usado, inclui parcelas futuras")
         d.cards.forEach { c ->
