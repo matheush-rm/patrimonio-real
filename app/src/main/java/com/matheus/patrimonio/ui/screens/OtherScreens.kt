@@ -65,6 +65,7 @@ import com.matheus.patrimonio.ui.components.draftsFrom
 import com.matheus.patrimonio.ui.components.SectionCard
 import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.InfoDot
+import com.matheus.patrimonio.ui.components.GoalAmounts
 import com.matheus.patrimonio.ui.components.Pill
 import com.matheus.patrimonio.ui.components.ScribbleLoader
 import com.matheus.patrimonio.ui.components.ScribbleProgress
@@ -199,6 +200,7 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 val m = proj?.months
                 ScribbleProgress((proj?.progress ?: 0.0).toFloat(), seed = 500 + i, color = if (m != null && m <= 0.0) Positive else MaterialTheme.colorScheme.primary)
+                proj?.let { p -> GoalAmounts(goal.target - p.missing, p.missing, hide) }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     when {
@@ -207,7 +209,6 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                         m <= 0.0 -> Pill("alcançada!", Positive, Positive.copy(alpha = 0.12f), leading = "🎉")
                         else -> Pill("~${Fmt.months(m)}" + (proj.eta?.let { " · ${Fmt.monthYear(it).lowercase()}" } ?: ""), MaterialTheme.colorScheme.onSurfaceVariant, leading = "⏱")
                     }
-                    proj?.takeIf { it.missing > 0.5 }?.let { p -> Pill("faltam ${Fmt.money(p.missing, hide)}", MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }

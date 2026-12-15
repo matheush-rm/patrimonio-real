@@ -66,6 +66,8 @@ import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
+import com.matheus.patrimonio.ui.components.GoalAmounts
+import com.matheus.patrimonio.ui.components.HeaderStat
 import com.matheus.patrimonio.ui.components.Fmt
 import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.InfoDot
@@ -200,9 +202,9 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
             ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 120.dp, seed = 7)
             if (d != null) {
                 Spacer(Modifier.height(14.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Reserva ${Fmt.money(d.reserve, hide)}", Color.White, Color.White.copy(alpha = 0.16f), leading = "🐷")
-                    Pill("Cartão −${Fmt.money(d.cardCommitted, hide)}", Color.White, Color.White.copy(alpha = 0.16f), leading = "💳")
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeaderStat("🐷", "Reserva", Fmt.money(d.reserve, hide))
+                    HeaderStat("💳", "Cartão", "−" + Fmt.money(d.cardCommitted, hide))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -634,6 +636,7 @@ private fun GoalsCard(d: Dashboard, hide: Boolean, index: Int, onOpen: () -> Uni
             }
             Spacer(Modifier.height(8.dp))
             ScribbleProgress(g.progress.toFloat(), seed = 400 + i, color = if (m != null && m <= 0.0) Positive else MaterialTheme.colorScheme.primary)
+            GoalAmounts(g.goal.target - g.missing, g.missing, hide)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill(Fmt.pct(g.progress, 0), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)

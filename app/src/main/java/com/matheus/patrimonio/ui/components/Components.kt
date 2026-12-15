@@ -724,3 +724,34 @@ fun ScribbleArrow(color: Color, modifier: Modifier = Modifier, up: Boolean = tru
         scribbleStroke(roughPath(listOf(b - dir * s + n * s * 0.7f, b, b - dir * s - n * s * 0.7f), f, 1f, 32, 5f), color, 2.5.dp.toPx())
     }
 }
+
+/** Embaixo da barra de uma meta: quanto já tem e quanto falta, lado a lado. */
+@Composable
+fun GoalAmounts(saved: Double, missing: Double, hide: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("guardado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Fmt.money(saved, hide), style = MaterialTheme.typography.titleSmall)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("faltam", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (missing > 0.5) Fmt.money(missing, hide) else "nada 🎉",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+/** Valor com rótulo em cima, num bloco translúcido (topo roxo). */
+@Composable
+fun RowScope.HeaderStat(emoji: String, label: String, value: String) {
+    Surface(color = Color.White.copy(alpha = 0.14f), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text("$emoji  $label", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, softWrap = false)
+        }
+    }
+}
