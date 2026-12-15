@@ -12,6 +12,7 @@ App Android (Kotlin + Jetpack Compose, visual estilo Nubank) que lê Nubank e In
 
 ## Segurança
 
+- **Bloqueio do app**: ao abrir (e ao voltar depois de 30 s em segundo plano) pede a **digital** ou a **senha/PIN/padrão do celular**. Se o celular não tiver bloqueio de tela configurado, o app abre direto.
 - Credenciais digitadas **no próprio app**, cifradas com **AES-256-GCM** usando chave do **Android Keystore**.
 - Nada de `.env`, nada no Git, nada no backup do Android (`allowBackup=false`, `noBackupFilesDir`, regras de extração vazias).
 - Só HTTPS, sem CAs de usuário, sem logs em release. Screenshots liberados (use o olho para ocultar valores antes do print).
