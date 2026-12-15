@@ -1,0 +1,25 @@
+package com.matheus.patrimonio.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CardExpenseTest {
+    private fun tx(amount: Double, desc: String, type: String? = null, op: String? = null) =
+        PTransaction("x", description = desc, amount = amount, date = "2026-12-10", type = type, operationType = op)
+
+    @Test fun purchaseIsPositive_regardlessOfType() {
+        assertEquals(120.0, SyncService.cardExpense(tx(120.0, "Mercado", type = "CREDIT"), "c")!!.amount, 1e-9)
+        assertEquals(120.0, SyncService.cardExpense(tx(120.0, "Mercado", type = "DEBIT"), "c")!!.amount, 1e-9)
+    }
+
+    @Test fun billPaymentIsNeverSpend() {
+        assertNull(SyncService.cardExpense(tx(-2_200.0, "Pagamento recebido"), "c"))
+        assertNull(SyncService.cardExpense(tx(2_200.0, "Pagamento de fatura", type = "DEBIT"), "c"))
+        assertNull(SyncService.cardExpense(tx(-2_200.0, "Qualquer", op = "PAGAMENTO_FATURA"), "c"))
+    }
+
+    @Test fun refundIsNegative() {
+        assertEquals(-50.0, SyncService.cardExpense(tx(-50.0, "Estorno loja", op = "ESTORNO"), "c")!!.amount, 1e-9)
+    }
+}

@@ -276,7 +276,7 @@ private fun SavingsCard(d: Dashboard, hide: Boolean, onSetSalary: () -> Unit) {
         }
 
         // Saídas
-        val ext = if (s.externalCardPaid > 0 || s.externalCardPending > 0) "inclui cartões de outros bancos" else "só cartões conectados"
+        val ext = if (d.cards.size > 1) "soma ${d.cards.joinToString(" + ") { it.institution }}" else null
         when (mode) {
             SavingsMode.SO_FAR -> {
                 StatRow("Cartões até agora", Fmt.signed(-s.cardSpentSoFar, hide), Negative, hint = ext)
@@ -290,9 +290,6 @@ private fun SavingsCard(d: Dashboard, hide: Boolean, onSetSalary: () -> Unit) {
                 StatRow("Cartões (média mensal)", Fmt.signed(-(s.avgCardSpend ?: s.projectedCardSpend), hide), Negative, hint = ext)
                 StatRow("Saídas da conta (média mensal)", Fmt.signed(-(s.avgAccountSpend ?: s.projectedAccountSpend), hide), Negative)
             }
-        }
-        if (s.cardPaymentCandidates.any { !it.external } && s.externalCardPaid == 0.0 && s.externalCardPending == 0.0) {
-            TextButton(onClick = onSetSalary) { Text("Tem cartão de outro banco? Marque em Ajustes") }
         }
         if (s.savingsHistory.size >= 2) {
             Spacer(Modifier.height(14.dp))
@@ -360,12 +357,10 @@ private fun CardSpendCard(d: Dashboard, hide: Boolean) {
             StatRow("Projeção vs. média", Fmt.signedPct(diff), if (diff <= 0) Positive else Negative)
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
-        if (d.savings.externalCardPaid > 0 || d.savings.externalCardPending > 0) {
-            StatRow(
-                "Cartões de outros bancos", Fmt.money(d.savings.externalCardPaid + d.savings.externalCardPending, hide),
-                hint = if (d.savings.externalCardPending > 0) "fatura deste mês ainda não paga, estimada pela média" else "fatura paga este mês",
-            )
-            StatRow("Total no mês (todos os cartões)", Fmt.money(d.savings.projectedCardSpend, hide), hint = "previsto")
+        if (d.cards.size > 1) {
+            d.cardSpendBySource.forEach { (card, value) ->
+                StatRow("${card.institution} · ${card.name}", Fmt.money(value, hide), hint = "gasto no mês até agora")
+            }
         }
         StatRow("Fatura atual", Fmt.money(d.cardBill, hide))
         StatRow("Comprometido total", Fmt.money(d.cardCommitted, hide), hint = "limite usado, inclui parcelas futuras")

@@ -81,6 +81,8 @@ data class Dashboard(
     val futureInstallments: Double,
     // Outros
     val goals: List<GoalProjection>,
+    /** Gasto do mês por cartão conectado. */
+    val cardSpendBySource: List<Pair<CardInfo, Double>>,
     val projection: ReserveProjection,
     val sources: List<SourceView>,
     val cards: List<CardInfo>,
@@ -329,6 +331,9 @@ object FinanceCalculator {
             projectedBillOnlyEom = billOnlyEom,
             futureInstallments = max(cardCommitted - cardBill, 0.0),
             goals = goals,
+            cardSpendBySource = sync.cards.map { c ->
+                c to max(sync.cardTxs.filter { it.sourceId == c.sourceId && it.date.startsWith(currentMonth.toString()) }.sumOf { it.amount }, 0.0)
+            },
             projection = projection,
             sources = views,
             cards = sync.cards,

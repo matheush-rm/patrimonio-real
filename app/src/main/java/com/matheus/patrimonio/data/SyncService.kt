@@ -29,18 +29,23 @@ object SyncService {
     }
 
     /** Converte transação de cartão em gasto líquido. Pagamento de fatura não é gasto. */
+    /**
+     * Converte transação de cartão em gasto. Regra da Pluggy para cartões: amount positivo = compra
+     * (aumenta a fatura), negativo = pagamento/estorno. O campo `type` varia por banco, então não uso.
+     * Pagamento de fatura nunca é gasto (as compras já foram contadas uma a uma).
+     */
     fun cardExpense(t: PTransaction, sourceId: String): Tx? {
-        val amount = abs(t.amount ?: return null)
+        val raw = t.amount ?: return null
         val date = toLocalDate(t.date) ?: return null
         val desc = t.description.orEmpty()
-        if (t.type == "CREDIT") {
-            val d = desc.lowercase()
-            val cat = t.category.orEmpty().lowercase()
-            val isBillPayment = "pagamento" in d || "pgto" in d || "payment" in cat
-            if (isBillPayment) return null
-            return Tx(date.toString(), -amount, desc, sourceId) // estorno
-        }
-        return Tx(date.toString(), amount, desc, sourceId)
+        val d = desc.lowercase()
+        val cat = t.category.orEmpty().lowercase()
+        val isBillPayment = t.operationType == "PAGAMENTO_FATURA" ||
+            "pagamento recebido" in d || "pagamento de fatura" in d || "pagamento fatura" in d ||
+            "pgto fatura" in d || "credit card payment" in cat ||
+            (raw < 0 && ("pagamento" in d || "pgto" in d))
+        if (isBillPayment) return null
+        return Tx(date.toString(), raw, desc, sourceId)
     }
 
     private fun bankFlow(t: PTransaction, sourceId: String): Flow? {
@@ -53,7 +58,7 @@ object SyncService {
             else -> if (raw >= 0) 1.0 else -1.0
         }
         // A categoria da Pluggy ajuda a reconhecer transferências próprias e aplicações
-        return Flow(sourceId, date.toString(), sign * amount, listOfNotNull(t.description, t.category).joinToString(" · "))
+        return Flow(sourceId, date.toString(), sign * amount, listOfNotNull(t.description, t.category, t.operationType?.lowercase()).joinToString(" · "))
     }
 
     private fun investmentFlow(t: PInvTx, sourceId: String): Flow? {

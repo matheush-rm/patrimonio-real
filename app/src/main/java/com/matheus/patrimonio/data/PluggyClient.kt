@@ -51,6 +51,9 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val date: String? = null,
     val type: String? = null,
     val category: String? = null,
+    /** Ex.: PAGAMENTO_FATURA, ESTORNO, CASHBACK. */
+    val operationType: String? = null,
+    val status: String? = null,
 )
 @Serializable data class PInvestment(
     val id: String,

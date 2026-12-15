@@ -105,7 +105,7 @@ object CashFlow {
                 internal[i] -> FlowClass.INTERNAL
                 internalWords.any { it in desc } -> FlowClass.INTERNAL
                 f.amount > 0 && yieldWords.any { it in desc } -> FlowClass.YIELD
-                f.amount < 0 && ("fatura" in desc || "pagamento de cartão" in desc || "pagamento cartao" in desc || "credit card payment" in desc) -> FlowClass.CARD_PAYMENT
+                f.amount < 0 && ("fatura" in desc || "pagamento de cartão" in desc || "pagamento cartao" in desc || "credit card payment" in desc || "pagamento_fatura" in desc) -> FlowClass.CARD_PAYMENT
                 f.amount > 0 -> FlowClass.INCOME
                 else -> FlowClass.EXPENSE
             }
@@ -179,6 +179,8 @@ object CashFlow {
         val projectedAccount = FinanceCalculator.projectMonthSpend(accountSpent, dom, dim, avgAccount)
 
         // Faturas de cartões de outros bancos (não conectados), pagas pela conta
+        // Todos os cartões vêm conectados pela Pluggy; pagamentos de fatura nunca contam como gasto.
+        val externalKeys = emptySet<String>()
         val payments = classified.filter { it.cls == FlowClass.CARD_PAYMENT }
         val candidates = payments.groupBy { paymentKey(it.flow.description) }.map { (k, l) ->
             val byM = l.groupBy { YearMonth.from(it.date) }
@@ -187,12 +189,12 @@ object CashFlow {
                 description = l.first().flow.description.substringBefore(" · ").ifBlank { "Pagamento de fatura" },
                 avgMonthly = byM.values.map { m -> m.sumOf { abs(it.flow.amount) } }.average(),
                 months = byM.size,
-                external = k in state.externalCardKeys,
+                external = k in externalKeys,
             )
         }.sortedByDescending { it.avgMonthly * it.months }
-        val externalByMonth = sumBy(payments.filter { paymentKey(it.flow.description) in state.externalCardKeys })
+        val externalByMonth = sumBy(payments.filter { paymentKey(it.flow.description) in externalKeys })
         val externalPaid = externalByMonth[month] ?: 0.0
-        val externalAvg = pastMonths.takeIf { it.isNotEmpty() && state.externalCardKeys.isNotEmpty() }
+        val externalAvg = pastMonths.takeIf { it.isNotEmpty() && externalKeys.isNotEmpty() }
             ?.map { externalByMonth[it] ?: 0.0 }?.average()
         // Fatura costuma ser paga uma vez por mês: se ainda não pagou, espero a média
         val externalProjected = if (externalPaid > 0) externalPaid else (externalAvg ?: 0.0)
