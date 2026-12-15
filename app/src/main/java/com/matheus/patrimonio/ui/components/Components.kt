@@ -57,6 +57,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------- Estrutura
 
@@ -318,7 +333,111 @@ fun ScribbleProgress(
     }
 }
 
-/** Linha suave e tremida que se desenha da esquerda para a direita. Opcional: série tracejada de comparação. */
+// ---------------------------------------------------------------- Seleção por toque
+
+/** Guarda o ponto tocado; some sozinho 2,5 s depois que o dedo sai. */
+private class ChartSelection {
+    var index by mutableStateOf<Int?>(null)
+    var last by mutableIntStateOf(0)
+    var touching by mutableStateOf(false)
+}
+
+@Composable
+private fun rememberSelection(): ChartSelection {
+    val sel = remember { ChartSelection() }
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(sel.index) {
+        sel.index?.let { sel.last = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    }
+    LaunchedEffect(sel.touching, sel.index) {
+        if (!sel.touching && sel.index != null) {
+            delay(2500)
+            sel.index = null
+        }
+    }
+    return sel
+}
+
+/** Toque e arraste horizontal escolhem o ponto; arraste vertical continua rolando a tela. */
+private fun Modifier.chartTouch(sel: ChartSelection, count: Int, indexAt: (x: Float, width: Float) -> Int): Modifier =
+    this
+        .pointerInput(count) {
+            detectTapGestures(onPress = { o ->
+                sel.touching = true
+                sel.index = indexAt(o.x, size.width.toFloat()).coerceIn(0, count - 1)
+                tryAwaitRelease()
+                sel.touching = false
+            })
+        }
+        .pointerInput(count) {
+            detectHorizontalDragGestures(
+                onDragStart = { o -> sel.touching = true; sel.index = indexAt(o.x, size.width.toFloat()).coerceIn(0, count - 1) },
+                onDragEnd = { sel.touching = false },
+                onDragCancel = { sel.touching = false },
+                onHorizontalDrag = { change, _ ->
+                    change.consume()
+                    sel.index = indexAt(change.position.x, size.width.toFloat()).coerceIn(0, count - 1)
+                },
+            )
+        }
+
+/** Balão rabiscado com título e linhas de valor, preso ao x do ponto escolhido. */
+private fun DrawScope.drawTooltip(
+    measurer: TextMeasurer,
+    x: Float,
+    title: String,
+    lines: List<Pair<String, Color>>,
+    bg: Color,
+    fg: Color,
+    appear: Float,
+    frame: Int,
+) {
+    if (appear <= 0.01f) return
+    val titleStyle = TextStyle(fontSize = 11.sp, color = fg.copy(alpha = 0.8f))
+    val valueStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    val t = measurer.measure(title, titleStyle)
+    val ls = lines.map { (s, c) -> measurer.measure(s, valueStyle.copy(color = c)) }
+    val padH = 12.dp.toPx()
+    val padV = 7.dp.toPx()
+    val w = maxOf(t.size.width, ls.maxOfOrNull { it.size.width } ?: 0) + padH * 2
+    val h = t.size.height + ls.sumOf { it.size.height } + padV * 2
+    val left = (x - w / 2).coerceIn(0f, size.width - w)
+    val top = 0f
+    scale(0.85f + 0.15f * appear, Offset(x, h)) {
+        val r = Rect(left, top, left + w, top + h)
+        drawRoundRect(bg.copy(alpha = appear), r.topLeft, r.size, CornerRadius(12.dp.toPx()))
+        scribbleStroke(roughRect(r, frame, 1.2f, 900), fg.copy(alpha = 0.35f * appear), 1.4.dp.toPx())
+        // biquinho
+        val tip = Path().apply {
+            moveTo(x - 6.dp.toPx(), top + h - 1f)
+            lineTo(x, top + h + 6.dp.toPx())
+            lineTo(x + 6.dp.toPx(), top + h - 1f)
+            close()
+        }
+        drawPath(tip, bg.copy(alpha = appear))
+        var y = top + padV
+        drawText(t, topLeft = Offset(left + padH, y), alpha = appear)
+        y += t.size.height
+        ls.forEach { l -> drawText(l, topLeft = Offset(left + padH, y), alpha = appear); y += l.size.height }
+    }
+}
+
+/** Linha vertical tracejada à mão até o ponto escolhido. */
+private fun DrawScope.drawGuide(x: Float, fromY: Float, toY: Float, color: Color, frame: Int) {
+    var y = fromY
+    var k = 0
+    while (y < toY) {
+        scribbleStroke(roughPath(listOf(Offset(x, y), Offset(x, minOf(y + 6.dp.toPx(), toY))), frame, 0.9f, 700 + k, 5f), color, 1.6.dp.toPx())
+        y += 10.dp.toPx(); k++
+    }
+}
+
+private val TIP_SPACE = 52.dp
+
+/**
+ * Linha suave e tremida que se desenha da esquerda para a direita. Opcional: série tracejada de comparação.
+ * Toque ou arraste o dedo para ver o valor de cada mês.
+ */
 @Composable
 fun LineChart(
     values: List<Double>,
@@ -327,24 +446,40 @@ fun LineChart(
     secondary: List<Double>? = null,
     color: Color = MaterialTheme.colorScheme.primary,
     height: Dp = 130.dp,
+    format: (Double) -> String = { Fmt.money(it) },
+    tipTitles: List<String> = labels,
+    secondaryLabel: String = "sem aportes",
 ) {
     if (values.size < 2) return
     val boil = LocalBoil.current
     val grid = MaterialTheme.colorScheme.outline
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surface
+    val ink = MaterialTheme.colorScheme.onSurface
+    val tipBg = MaterialTheme.colorScheme.inverseSurface
+    val tipFg = MaterialTheme.colorScheme.inverseOnSurface
     val draw = remember { Animatable(0f) }
     LaunchedEffect(Unit) { draw.animateTo(1f, tween(1400, easing = FastOutSlowInEasing)) }
+    val sel = rememberSelection()
+    val appear by animateFloatAsState(if (sel.index != null) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "tip")
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val padPx = with(density) { 10.dp.toPx() }
+    val sec = secondary?.takeIf { it.size == values.size }
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(height)) {
+        Canvas(
+            Modifier.fillMaxWidth().height(height + TIP_SPACE).chartTouch(sel, values.size) { x, w ->
+                kotlin.math.round((x - padPx) / ((w - padPx * 2) / (values.size - 1))).toInt()
+            }
+        ) {
             val f = boil.value
-            val all = values + (secondary ?: emptyList())
+            val all = values + (sec ?: emptyList())
             val min = all.min()
             val max = all.max()
             val span = (max - min).takeIf { it > 1e-6 } ?: 1.0
-            val pad = 10.dp.toPx()
+            val pad = padPx
             val stepX = (size.width - pad * 2) / (values.size - 1)
-            val top = 14.dp.toPx()
+            val top = TIP_SPACE.toPx() + 6.dp.toPx()
             val h = size.height - top - 10.dp.toPx()
             fun pt(list: List<Double>, i: Int) = Offset(pad + i * stepX, top + h - ((list[i] - min) / span * h).toFloat())
             for (g in 0..2) {
@@ -358,6 +493,8 @@ fun LineChart(
             }
             val main = values.indices.map { pt(values, it) }
             val line = roughPath(main, f, 1.6f, 17, step = 10f)
+            val shown = sel.last.coerceIn(0, values.lastIndex)
+            if (appear > 0.01f) drawGuide(main[shown].x, top - 4.dp.toPx(), size.height, ink.copy(alpha = 0.45f * appear), f)
             clipRect(right = size.width * draw.value) {
                 val area = Path().apply {
                     addPath(line)
@@ -365,17 +502,14 @@ fun LineChart(
                     lineTo(main.first().x, size.height)
                     close()
                 }
-                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent)))
-                secondary?.takeIf { it.size == values.size }?.let { sec ->
-                    val sp = sec.indices.map { pt(sec, it) }
-                    // tracejado à mão
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), startY = top))
+                sec?.let { s ->
+                    val sp = s.indices.map { pt(s, it) }
                     for (i in 0 until sp.lastIndex) {
                         val a = sp[i]; val b = sp[i + 1]
-                        val parts = 4
-                        for (j in 0 until parts step 1) {
-                            if (j % 2 == 1) continue
-                            val s0 = a + (b - a) * (j / parts.toFloat())
-                            val s1 = a + (b - a) * ((j + 1) / parts.toFloat())
+                        for (j in 0 until 4 step 2) {
+                            val s0 = a + (b - a) * (j / 4f)
+                            val s1 = a + (b - a) * ((j + 1) / 4f)
                             scribbleStroke(roughPath(listOf(s0, s1), f, 1f, i * 10 + j, 8f), muted.copy(alpha = 0.7f), 2.dp.toPx())
                         }
                     }
@@ -386,16 +520,39 @@ fun LineChart(
                     drawCircle(color, 2.5.dp.toPx(), p)
                 }
             }
-            if (draw.value > 0.98f) {
+            if (draw.value > 0.98f && appear < 0.99f) {
                 val last = main.last()
                 drawCircle(surface, 7.dp.toPx(), last)
                 scribbleStroke(roughCircle(last, 6.dp.toPx(), f, 1f, 5), color, 2.5.dp.toPx())
                 drawCircle(color, 3.dp.toPx(), last)
             }
+            if (appear > 0.01f) {
+                val p = main[shown]
+                val r = (6.dp.toPx() + 3.dp.toPx() * appear)
+                drawCircle(surface, r + 2.dp.toPx(), p)
+                scribbleStroke(roughCircle(p, r, f, 1.2f, 6), color, 2.8.dp.toPx())
+                drawCircle(color, 3.5.dp.toPx(), p)
+                sec?.let { s ->
+                    val q = pt(s, shown)
+                    drawCircle(surface, 5.dp.toPx(), q)
+                    scribbleStroke(roughCircle(q, 4.dp.toPx(), f, 1f, 8), muted, 2.dp.toPx())
+                }
+                val lines = buildList {
+                    add(format(values[shown]) to tipFg)
+                    sec?.let { s -> add("${format(s[shown])} $secondaryLabel" to tipFg.copy(alpha = 0.7f)) }
+                }
+                drawTooltip(measurer, p.x, tipTitles.getOrElse(shown) { "" }, lines, tipBg, tipFg, appear, f)
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            labels.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = muted) }
+            labels.forEachIndexed { i, l ->
+                Text(
+                    l, style = MaterialTheme.typography.labelSmall,
+                    color = if (sel.index == i) color else muted,
+                    fontWeight = if (sel.index == i) FontWeight.Bold else null,
+                )
+            }
         }
     }
 }
@@ -403,6 +560,7 @@ fun LineChart(
 /**
  * Barras mensais rabiscadas que crescem ao aparecer. O último mês pode mostrar, hachurado,
  * a projeção até o fim do mês. A média aparece como linha tracejada.
+ * Toque ou arraste o dedo para ver o valor de cada mês.
  */
 @Composable
 fun SpendBars(
@@ -412,37 +570,63 @@ fun SpendBars(
     average: Double?,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
+    format: (Double) -> String = { Fmt.money(it) },
+    tipTitles: List<String> = labels,
+    tipValues: List<Double> = values,
 ) {
     if (values.isEmpty()) return
     val boil = LocalBoil.current
     val avgColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val tipBg = MaterialTheme.colorScheme.inverseSurface
+    val tipFg = MaterialTheme.colorScheme.inverseOnSurface
     val grow = remember { Animatable(0f) }
     LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessVeryLow)) }
+    val sel = rememberSelection()
+    val appear by animateFloatAsState(if (sel.index != null) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "tip")
+    val measurer = rememberTextMeasurer()
+    val n = values.size
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+        Canvas(
+            Modifier.fillMaxWidth().height(120.dp + TIP_SPACE).chartTouch(sel, n) { x, w -> (x / (w / n)).toInt() }
+        ) {
             val f = boil.value
             val g = grow.value
+            val top = TIP_SPACE.toPx() + 4.dp.toPx()
+            val chartH = size.height - top
             val max = (values + listOfNotNull(projectedLast, average)).maxOrNull()?.takeIf { it > 0 } ?: 1.0
-            val n = values.size
             val slot = size.width / n
             val barW = slot * 0.52f
+            val shown = sel.last.coerceIn(0, n - 1)
+            if (appear > 0.01f) {
+                val sx = shown * slot + slot * 0.08f
+                drawRoundRect(color.copy(alpha = 0.10f * appear), Offset(sx, top - 4.dp.toPx()), androidx.compose.ui.geometry.Size(slot * 0.84f, chartH + 4.dp.toPx()), CornerRadius(10.dp.toPx()))
+            }
             values.forEachIndexed { i, v ->
                 val x = i * slot + (slot - barW) / 2
                 val isLast = i == n - 1
+                val focus = appear > 0.01f && i == shown
+                val dim = appear > 0.01f && i != shown
                 if (isLast && projectedLast != null && projectedLast > v) {
-                    val ph = (projectedLast / max * size.height).toFloat() * g
+                    val ph = (projectedLast / max * chartH).toFloat() * g
                     val r = Rect(x, size.height - ph, x + barW, size.height)
                     hatch(r, color.copy(alpha = 0.45f), f, i * 7 + 1, gap = 6.dp.toPx(), width = 1.6.dp.toPx())
                     scribbleStroke(roughRect(r, f, 1.3f, i * 7 + 2), color.copy(alpha = 0.6f), 1.6.dp.toPx())
                 }
-                val bh = (v / max * size.height).toFloat() * g
+                val bh = (v / max * chartH).toFloat() * g
                 if (bh > 0.5f) {
                     val r = Rect(x, size.height - bh, x + barW, size.height)
-                    drawPath(roughRect(r, f, 1.5f, i * 7 + 3), if (isLast) color else color.copy(alpha = 0.55f))
+                    val c = when {
+                        focus -> color
+                        dim -> color.copy(alpha = 0.35f)
+                        isLast -> color
+                        else -> color.copy(alpha = 0.55f)
+                    }
+                    drawPath(roughRect(r, f, 1.5f, i * 7 + 3), c)
                 }
             }
             if (average != null && average > 0) {
-                val y = size.height - (average / max * size.height).toFloat() * g
+                val y = size.height - (average / max * chartH).toFloat() * g
                 var x = 0f
                 var k = 0
                 while (x < size.width) {
@@ -450,13 +634,23 @@ fun SpendBars(
                     x += 16.dp.toPx(); k++
                 }
             }
+            if (appear > 0.01f) {
+                val cx = shown * slot + slot / 2
+                val lines = buildList {
+                    add(format(tipValues.getOrElse(shown) { values[shown] }) to tipFg)
+                    if (shown == n - 1 && projectedLast != null && projectedLast > values[shown]) add("previsto ${format(projectedLast)}" to tipFg.copy(alpha = 0.7f))
+                    if (average != null && average > 0) add("média ${format(average)}" to tipFg.copy(alpha = 0.55f))
+                }
+                drawTooltip(measurer, cx, tipTitles.getOrElse(shown) { "" }, lines, tipBg, tipFg, appear, f)
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth()) {
-            labels.forEach {
+            labels.forEachIndexed { i, l ->
                 Text(
-                    it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    l, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                    color = if (sel.index == i) color else muted, textAlign = TextAlign.Center,
+                    fontWeight = if (sel.index == i) FontWeight.Bold else null,
                 )
             }
         }

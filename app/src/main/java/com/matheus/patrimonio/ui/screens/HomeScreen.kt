@@ -319,6 +319,8 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
             LineChart(
                 values = d.reserveHistory.map { it.value },
                 labels = d.reserveHistory.map { Fmt.month(it.month) },
+                format = { Fmt.money(it, hide) },
+                tipTitles = d.reserveHistory.map { Fmt.monthYear(it.month) + if (it.partial) " (até hoje)" else "" },
             )
         }
     }
@@ -419,6 +421,9 @@ private fun SavingsCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary: ()
                 projectedLast = null,
                 average = s.avgPastSavings?.takeIf { it > 0 },
                 color = Positive,
+                format = { Fmt.signed(it, hide) },
+                tipTitles = s.savingsHistory.map { Fmt.monthYear(it.month) },
+                tipValues = s.savingsHistory.map { it.value },
             )
         }
     }
@@ -499,6 +504,8 @@ private fun CardSpendCard(d: Dashboard, hide: Boolean, index: Int) {
                 labels = d.spendHistory.map { Fmt.month(it.month) },
                 projectedLast = d.projectedMonthSpend,
                 average = d.avgMonthlySpend,
+                format = { Fmt.money(it, hide) },
+                tipTitles = d.spendHistory.map { Fmt.monthYear(it.month) },
             )
         }
     }
@@ -586,6 +593,8 @@ private fun ProjectionCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary:
             labels = p.points.map { Fmt.month(it.month) },
             secondary = p.yieldOnly.map { it.value },
             color = Teal,
+            format = { Fmt.money(it, hide) },
+            tipTitles = p.points.map { Fmt.monthYear(it.month) },
         )
         Spacer(Modifier.height(12.dp))
         TileRow {
