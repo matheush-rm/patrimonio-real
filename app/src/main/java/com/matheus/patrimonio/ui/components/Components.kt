@@ -1,5 +1,12 @@
 package com.matheus.patrimonio.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,59 +15,73 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+// ---------------------------------------------------------------- Estrutura
 
 @Composable
 fun SectionCard(
     title: String,
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
+    info: String? = null,
+    index: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.enterAnim(index).fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
     ) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
+                    BubbleIcon(icon, seed = title.hashCode())
                     Spacer(Modifier.width(12.dp))
                 }
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (info != null) InfoDot(title, info)
             }
             Spacer(Modifier.height(14.dp))
             content()
@@ -68,120 +89,365 @@ fun SectionCard(
     }
 }
 
+/** Ícone dentro de uma bolha com contorno rabiscado tremendo. */
 @Composable
-fun StatRow(label: String, value: String, valueColor: Color = Color.Unspecified, hint: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f))
+fun BubbleIcon(
+    icon: ImageVector,
+    seed: Int = 0,
+    size: Dp = 40.dp,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    bg: Color = MaterialTheme.colorScheme.primaryContainer,
+) {
+    val boil = LocalBoil.current
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val f = boil.value
+            drawCircle(bg, radius = this.size.minDimension / 2 - 3.dp.toPx())
+            scribbleStroke(roughCircle(center, this.size.minDimension / 2 - 2.dp.toPx(), f, 1.3f, seed), tint.copy(alpha = 0.55f), 1.6.dp.toPx())
         }
-        Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, textAlign = TextAlign.End)
+        Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+/** Entrada escalonada: sobe e aparece. */
+@Composable
+fun Modifier.enterAnim(index: Int): Modifier {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(index * 70L)
+        a.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow))
+    }
+    return this.graphicsLayer {
+        alpha = a.value.coerceIn(0f, 1f)
+        translationY = (1f - a.value) * 70f
+    }
+}
+
+// ---------------------------------------------------------------- Info
+
+/** Botão "i": a explicação fica escondida numa folha que sobe de baixo. */
+@Composable
+fun InfoDot(title: String, text: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(32.dp).clip(CircleShape).clickable { open = true },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.Info, "Como funciona", tint = tint.copy(alpha = 0.8f), modifier = Modifier.size(18.dp)) }
+    if (open) InfoSheet(title, onDismiss = { open = false }) {
+        text.split("\n").filter { it.isNotBlank() }.forEach { p ->
+            if (p.startsWith("• ")) {
+                Row(Modifier.padding(vertical = 3.dp)) {
+                    Text("•", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(8.dp))
+                    Text(p.removePrefix("• "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Text(p, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InfoSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            ScribbleUnderline(MaterialTheme.colorScheme.primary, Modifier.padding(top = 2.dp, bottom = 12.dp), width = 80.dp)
+            content()
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Texto e chips
+
+/** Valor que "conta" até o número final. */
+@Composable
+fun AnimatedAmount(
+    value: Double,
+    format: (Double) -> String,
+    style: TextStyle,
+    color: Color = Color.Unspecified,
+    modifier: Modifier = Modifier,
+) {
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(value) { anim.animateTo(value.toFloat(), tween(950, easing = FastOutSlowInEasing)) }
+    val shown = if (anim.isRunning) anim.value.toDouble() else value
+    Text(format(shown), style = style, color = color, modifier = modifier, maxLines = 1)
+}
+
+@Composable
+fun Pill(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    bg: Color = MaterialTheme.colorScheme.surfaceVariant,
+    modifier: Modifier = Modifier,
+    leading: String? = null,
+) {
+    Surface(color = bg, shape = RoundedCornerShape(50), modifier = modifier) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (leading != null) {
+                Text(leading, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+        }
+    }
+}
+
+/** Quadradinho com rótulo e valor; usado em grade de 2 colunas. */
+@Composable
+fun RowScope.StatTile(
+    label: String,
+    value: String,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    info: String? = null,
+    accent: Color? = null,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.weight(1f),
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (accent != null) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    label, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(vertical = if (info == null) 7.dp else 0.dp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (info != null) InfoDot(label, info)
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, maxLines = 1)
+        }
     }
 }
 
 @Composable
-fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun TileRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+/** Linha de legenda: bolinha colorida, rótulo e valor. */
+@Composable
+fun LegendRow(color: Color, label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = valueColor)
+    }
+}
+
+/** Abas em pílula com destaque animado. */
+@Composable
+fun <T> SegmentedTabs(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
+        Row(Modifier.fillMaxWidth().padding(4.dp)) {
+            options.forEach { o ->
+                val on = o == selected
+                val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, label = "tab")
+                val fg by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, label = "tabfg")
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(50)).background(bg).clickable { onSelect(o) }.padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickAction(icon: ImageVector, label: String, seed: Int = 0, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(76.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier = Modifier.width(80.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
     ) {
-        Box(
-            Modifier.size(60.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface) }
+        BubbleIcon(
+            icon, seed = seed, size = 62.dp,
+            tint = MaterialTheme.colorScheme.onSurface,
+            bg = MaterialTheme.colorScheme.surface,
+        )
         Spacer(Modifier.height(8.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }
 
+// ---------------------------------------------------------------- Gráficos rabiscados
+
+/** Barra de progresso hachurada. */
 @Composable
-fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+fun ScribbleProgress(
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    height: Dp = 16.dp,
+    seed: Int = 0,
+) {
+    val boil = LocalBoil.current
+    val target = fraction.coerceIn(0f, 1f)
+    val p by animateFloatAsState(target, tween(1100, easing = FastOutSlowInEasing), label = "prog")
+    val start = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { start.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
     val track = MaterialTheme.colorScheme.surfaceVariant
-    Canvas(modifier.fillMaxWidth().height(8.dp)) {
-        val r = CornerRadius(size.height / 2, size.height / 2)
-        drawRoundRect(track, cornerRadius = r)
-        drawRoundRect(color, size = Size(size.width * fraction.coerceIn(0f, 1f), size.height), cornerRadius = r)
+    val outline = MaterialTheme.colorScheme.outline
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val f = boil.value
+        val r = Rect(2f, 2f, size.width - 2f, size.height - 2f)
+        drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+        val w = r.width * p * start.value
+        if (w > 1f) {
+            val fill = Rect(r.left, r.top, r.left + w, r.bottom)
+            drawPath(roughRect(fill, f, 1.4f, seed), color.copy(alpha = 0.3f))
+            hatch(fill, color, f, seed, gap = 7.dp.toPx(), width = 2.dp.toPx())
+            scribbleStroke(roughRect(fill, f, 1.4f, seed + 3), color, 2.dp.toPx())
+        }
+        scribbleStroke(roughRect(r, f, 1.2f, seed + 9), outline, 1.5.dp.toPx())
     }
 }
 
-/** Linha suave com área preenchida. Último ponto pode ser parcial (mês corrente). */
+/** Linha suave e tremida que se desenha da esquerda para a direita. Opcional: série tracejada de comparação. */
 @Composable
-fun LineChart(values: List<Double>, labels: List<String>, modifier: Modifier = Modifier) {
+fun LineChart(
+    values: List<Double>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    secondary: List<Double>? = null,
+    color: Color = MaterialTheme.colorScheme.primary,
+    height: Dp = 130.dp,
+) {
     if (values.size < 2) return
-    val color = MaterialTheme.colorScheme.primary
+    val boil = LocalBoil.current
     val grid = MaterialTheme.colorScheme.outline
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val surface = MaterialTheme.colorScheme.surface
+    val draw = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { draw.animateTo(1f, tween(1400, easing = FastOutSlowInEasing)) }
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-            val min = values.min()
-            val max = values.max()
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            val f = boil.value
+            val all = values + (secondary ?: emptyList())
+            val min = all.min()
+            val max = all.max()
             val span = (max - min).takeIf { it > 1e-6 } ?: 1.0
-            val stepX = size.width / (values.size - 1)
-            val top = 10f
-            val h = size.height - top - 6f
-            fun pt(i: Int) = Offset(i * stepX, top + h - ((values[i] - min) / span * h).toFloat())
+            val pad = 10.dp.toPx()
+            val stepX = (size.width - pad * 2) / (values.size - 1)
+            val top = 14.dp.toPx()
+            val h = size.height - top - 10.dp.toPx()
+            fun pt(list: List<Double>, i: Int) = Offset(pad + i * stepX, top + h - ((list[i] - min) / span * h).toFloat())
             for (g in 0..2) {
                 val y = top + h * g / 2f
-                drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
-            val line = Path().apply {
-                moveTo(pt(0).x, pt(0).y)
-                for (i in 1 until values.size) {
-                    val p0 = pt(i - 1); val p1 = pt(i)
-                    val cx = (p0.x + p1.x) / 2
-                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                var x = 0f
+                var k = 0
+                while (x < size.width) {
+                    scribbleStroke(roughPath(listOf(Offset(x, y), Offset(minOf(x + 8.dp.toPx(), size.width), y)), f, 0.8f, g * 100 + k, 6f), grid, 1.dp.toPx())
+                    x += 14.dp.toPx(); k++
                 }
             }
-            val area = Path().apply {
-                addPath(line)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
+            val main = values.indices.map { pt(values, it) }
+            val line = roughPath(main, f, 1.6f, 17, step = 10f)
+            clipRect(right = size.width * draw.value) {
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(main.last().x, size.height)
+                    lineTo(main.first().x, size.height)
+                    close()
+                }
+                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent)))
+                secondary?.takeIf { it.size == values.size }?.let { sec ->
+                    val sp = sec.indices.map { pt(sec, it) }
+                    // tracejado à mão
+                    for (i in 0 until sp.lastIndex) {
+                        val a = sp[i]; val b = sp[i + 1]
+                        val parts = 4
+                        for (j in 0 until parts step 1) {
+                            if (j % 2 == 1) continue
+                            val s0 = a + (b - a) * (j / parts.toFloat())
+                            val s1 = a + (b - a) * ((j + 1) / parts.toFloat())
+                            scribbleStroke(roughPath(listOf(s0, s1), f, 1f, i * 10 + j, 8f), muted.copy(alpha = 0.7f), 2.dp.toPx())
+                        }
+                    }
+                }
+                scribbleStroke(line, color, 3.2.dp.toPx())
+                main.forEachIndexed { i, p ->
+                    if (i == main.lastIndex) return@forEachIndexed
+                    drawCircle(color, 2.5.dp.toPx(), p)
+                }
             }
-            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.25f), Color.Transparent)))
-            drawPath(line, color, style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            val last = pt(values.lastIndex)
-            drawCircle(Color.White, 9f, last)
-            drawCircle(color, 6f, last)
+            if (draw.value > 0.98f) {
+                val last = main.last()
+                drawCircle(surface, 7.dp.toPx(), last)
+                scribbleStroke(roughCircle(last, 6.dp.toPx(), f, 1f, 5), color, 2.5.dp.toPx())
+                drawCircle(color, 3.dp.toPx(), last)
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            labels.forEach {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            labels.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = muted) }
         }
     }
 }
 
-/** Barras mensais. O último mês mostra o gasto atual e, em tom claro, a projeção até o fim do mês. */
+/**
+ * Barras mensais rabiscadas que crescem ao aparecer. O último mês pode mostrar, hachurado,
+ * a projeção até o fim do mês. A média aparece como linha tracejada.
+ */
 @Composable
-fun SpendBars(values: List<Double>, labels: List<String>, projectedLast: Double?, average: Double?, modifier: Modifier = Modifier) {
+fun SpendBars(
+    values: List<Double>,
+    labels: List<String>,
+    projectedLast: Double?,
+    average: Double?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
     if (values.isEmpty()) return
-    val color = MaterialTheme.colorScheme.primary
-    val soft = color.copy(alpha = 0.25f)
+    val boil = LocalBoil.current
     val avgColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessVeryLow)) }
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val f = boil.value
+            val g = grow.value
             val max = (values + listOfNotNull(projectedLast, average)).maxOrNull()?.takeIf { it > 0 } ?: 1.0
             val n = values.size
             val slot = size.width / n
-            val barW = slot * 0.56f
-            val r = CornerRadius(10f, 10f)
+            val barW = slot * 0.52f
             values.forEachIndexed { i, v ->
                 val x = i * slot + (slot - barW) / 2
                 val isLast = i == n - 1
-                if (isLast && projectedLast != null) {
-                    val ph = (projectedLast / max * size.height).toFloat()
-                    drawRoundRect(soft, Offset(x, size.height - ph), Size(barW, ph), r)
+                if (isLast && projectedLast != null && projectedLast > v) {
+                    val ph = (projectedLast / max * size.height).toFloat() * g
+                    val r = Rect(x, size.height - ph, x + barW, size.height)
+                    hatch(r, color.copy(alpha = 0.45f), f, i * 7 + 1, gap = 6.dp.toPx(), width = 1.6.dp.toPx())
+                    scribbleStroke(roughRect(r, f, 1.3f, i * 7 + 2), color.copy(alpha = 0.6f), 1.6.dp.toPx())
                 }
-                val bh = (v / max * size.height).toFloat()
-                drawRoundRect(if (isLast) color else color.copy(alpha = 0.6f), Offset(x, size.height - bh), Size(barW, bh), r)
+                val bh = (v / max * size.height).toFloat() * g
+                if (bh > 0.5f) {
+                    val r = Rect(x, size.height - bh, x + barW, size.height)
+                    drawPath(roughRect(r, f, 1.5f, i * 7 + 3), if (isLast) color else color.copy(alpha = 0.55f))
+                }
             }
             if (average != null && average > 0) {
-                val y = size.height - (average / max * size.height).toFloat()
+                val y = size.height - (average / max * size.height).toFloat() * g
                 var x = 0f
+                var k = 0
                 while (x < size.width) {
-                    drawLine(avgColor, Offset(x, y), Offset(minOf(x + 12f, size.width), y), strokeWidth = 2f)
-                    x += 22f
+                    scribbleStroke(roughPath(listOf(Offset(x, y), Offset(minOf(x + 10.dp.toPx(), size.width), y)), f, 1f, 500 + k, 6f), avgColor, 1.8.dp.toPx())
+                    x += 16.dp.toPx(); k++
                 }
             }
         }
@@ -194,5 +460,73 @@ fun SpendBars(values: List<Double>, labels: List<String>, projectedLast: Double?
                 )
             }
         }
+    }
+}
+
+/** Barra horizontal empilhada (ex.: salário + extras + rendimento). [scale] = valor que ocupa a largura toda. */
+@Composable
+fun StackBar(segments: List<Pair<Double, Color>>, scale: Double, modifier: Modifier = Modifier, seed: Int = 0, height: Dp = 26.dp) {
+    val boil = LocalBoil.current
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, tween(1000, easing = FastOutSlowInEasing)) }
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val f = boil.value
+        drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+        val total = scale.takeIf { it > 0 } ?: return@Canvas
+        var x = 0f
+        segments.forEachIndexed { i, (v, c) ->
+            if (v <= 0) return@forEachIndexed
+            val w = (v / total * size.width).toFloat() * grow.value
+            val r = Rect(x + 1f, 2f, x + w - 1f, size.height - 2f)
+            if (r.width > 1f) drawPath(roughRect(r, f, 1.4f, seed + i * 13), c)
+            x += w
+        }
+    }
+}
+
+/** Termômetro do mês: gasto (cheio), previsto (hachurado) e média (marcador). */
+@Composable
+fun SpendGauge(spent: Double, projected: Double, average: Double?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    val boil = LocalBoil.current
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val mark = MaterialTheme.colorScheme.onSurface
+    Canvas(modifier.fillMaxWidth().height(40.dp)) {
+        val f = boil.value
+        val barTop = 8.dp.toPx()
+        val barH = 22.dp.toPx()
+        val max = maxOf(spent, projected, average ?: 0.0).takeIf { it > 0 }?.times(1.08) ?: 1.0
+        drawRoundRect(track, Offset(0f, barTop), androidx.compose.ui.geometry.Size(size.width, barH), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()))
+        val pw = (projected / max * size.width).toFloat() * grow.value
+        val pr = Rect(0f, barTop + 1f, pw, barTop + barH - 1f)
+        hatch(pr, color.copy(alpha = 0.5f), f, 71, gap = 7.dp.toPx(), width = 1.8.dp.toPx())
+        scribbleStroke(roughRect(pr, f, 1.3f, 72), color.copy(alpha = 0.6f), 1.6.dp.toPx())
+        val sw = (spent / max * size.width).toFloat() * grow.value
+        if (sw > 1f) drawPath(roughRect(Rect(0f, barTop + 1f, sw, barTop + barH - 1f), f, 1.5f, 73), color)
+        average?.takeIf { it > 0 }?.let { avg ->
+            val x = (avg / max * size.width).toFloat()
+            scribbleStroke(roughPath(listOf(Offset(x, 0f), Offset(x, size.height)), f, 1.2f, 74, 6f), mark, 2.5.dp.toPx())
+        }
+    }
+}
+
+/** Seta rabiscada "hoje → fim do mês". */
+@Composable
+fun ScribbleArrow(color: Color, modifier: Modifier = Modifier, up: Boolean = true) {
+    val boil = LocalBoil.current
+    Canvas(modifier.width(44.dp).height(28.dp)) {
+        val f = boil.value
+        val y0 = if (up) size.height * 0.75f else size.height * 0.25f
+        val y1 = if (up) size.height * 0.3f else size.height * 0.7f
+        val a = Offset(2f, y0)
+        val b = Offset(size.width - 4f, y1)
+        val mid = Offset(size.width * 0.5f, (y0 + y1) / 2 + (if (up) 6f else -6f))
+        scribbleStroke(roughPath(listOf(a, mid, b), f, 1.4f, 31, 8f), color, 2.5.dp.toPx())
+        val dir = (b - mid) / (b - mid).getDistance()
+        val n = Offset(-dir.y, dir.x)
+        val s = 7.dp.toPx()
+        scribbleStroke(roughPath(listOf(b - dir * s + n * s * 0.7f, b, b - dir * s - n * s * 0.7f), f, 1f, 32, 5f), color, 2.5.dp.toPx())
     }
 }

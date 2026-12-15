@@ -17,6 +17,10 @@ val NuPurpleSoft = Color(0xFFF1E6FA)
 val Positive = Color(0xFF0E9F5A)
 val Negative = Color(0xFFE5484D)
 val Warning = Color(0xFFE8A317)
+val Mint = Color(0xFF5FD39A)
+val Teal = Color(0xFF2BB3A3)
+val Coral = Color(0xFFFF8A65)
+val Lilac = Color(0xFFC89BF2)
 
 private val LightColors = lightColorScheme(
     primary = NuPurple,
@@ -58,7 +62,8 @@ private val AppTypography = Typography().run {
     )
 }
 
-val MoneyBig = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+val MoneyBig = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+val MoneyMid = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {

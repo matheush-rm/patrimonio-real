@@ -1,6 +1,12 @@
 package com.matheus.patrimonio
 
 import android.os.Bundle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -24,6 +30,7 @@ import com.matheus.patrimonio.ui.screens.SettingsScreen
 import com.matheus.patrimonio.ui.screens.SetupScreen
 import com.matheus.patrimonio.ui.screens.SourcesScreen
 import com.matheus.patrimonio.ui.theme.AppTheme
+import com.matheus.patrimonio.ui.components.BoilProvider
 
 // FragmentActivity (subclasse de ComponentActivity) é exigida pelo BiometricPrompt.
 class MainActivity : FragmentActivity() {
@@ -32,7 +39,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
 
         setContent {
-            AppTheme {
+            AppTheme { BoilProvider {
               // Surface raiz: define a cor de texto padrão (onBackground) para o tema claro e o escuro.
               Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                 if (!AppLock.unlocked) {
@@ -47,7 +54,15 @@ class MainActivity : FragmentActivity() {
                     when {
                         ui.loading -> LoadingScreen()
                         !ui.hasCredentials -> SetupScreen(ui, vm)
-                        else -> when (ui.screen) {
+                        else -> AnimatedContent(
+                            targetState = ui.screen,
+                            transitionSpec = {
+                                val forward = targetState != Screen.HOME
+                                (slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(320)))
+                                    .togetherWith(fadeOut(tween(160)))
+                            },
+                            label = "screens",
+                        ) { screen -> when (screen) {
                             Screen.HOME -> HomeScreen(
                                 ui = ui,
                                 onRefresh = { vm.refresh(force = true) },
@@ -58,11 +73,11 @@ class MainActivity : FragmentActivity() {
                             Screen.GOALS -> GoalsScreen(ui, vm) { vm.go(Screen.HOME) }
                             Screen.SOURCES -> SourcesScreen(ui, vm) { vm.go(Screen.HOME) }
                             Screen.SETTINGS -> SettingsScreen(ui, vm) { vm.go(Screen.HOME) }
-                        }
+                        } }
                     }
                 }
               }
-            }
+            } }
         }
     }
 

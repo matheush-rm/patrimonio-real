@@ -63,6 +63,17 @@ import com.matheus.patrimonio.ui.components.Fmt
 import com.matheus.patrimonio.ui.components.ItemsEditor
 import com.matheus.patrimonio.ui.components.draftsFrom
 import com.matheus.patrimonio.ui.components.SectionCard
+import com.matheus.patrimonio.ui.components.HeaderDoodles
+import com.matheus.patrimonio.ui.components.InfoDot
+import com.matheus.patrimonio.ui.components.Pill
+import com.matheus.patrimonio.ui.components.ScribbleLoader
+import com.matheus.patrimonio.ui.components.ScribbleProgress
+import com.matheus.patrimonio.ui.components.ScribbleUnderline
+import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.Positive
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.NuPurple
 
@@ -73,13 +84,20 @@ private fun parseMoney(s: String): Double? =
 
 @Composable
 private fun PurpleTop(title: String, onBack: (() -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().background(NuPurple).statusBarsPadding().padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
     ) {
-        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
-        else Spacer(Modifier.width(12.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge)
+        HeaderDoodles(Modifier.matchParentSize())
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 18.dp)) {
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
+            else Spacer(Modifier.height(16.dp))
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 90.dp)
+            }
+        }
     }
 }
 
@@ -108,12 +126,11 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
     var secret by remember { mutableStateOf("") }
     var drafts by remember { mutableStateOf(draftsFrom(ui.local.items, listOf("Nubank", "Inter"))) }
     ScreenScaffold("Configurar", null) {
-        SectionCard("Conecte sua Pluggy", Icons.Filled.Lock) {
-            Text(
-                "Tudo fica só neste aparelho, criptografado com uma chave do Android Keystore. " +
-                    "Nada vai para nuvem, backup ou repositório.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        SectionCard(
+            "Conecte sua Pluggy", Icons.Filled.Lock,
+            info = "Tudo fica só neste aparelho, criptografado com uma chave do Android Keystore.\nNada vai para nuvem, backup ou repositório.",
+        ) {
+            Pill("Fica só no seu celular", Positive, Positive.copy(alpha = 0.12f), leading = "🔒")
             Spacer(Modifier.height(14.dp))
             OutlinedTextField(clientId, { clientId = it }, label = { Text("Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
@@ -124,13 +141,15 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
-            Text("Bancos", style = MaterialTheme.typography.titleSmall)
-            Text(
-                "IDs opcionais: se ficarem vazios eu tento buscar suas conexões sozinho. " +
-                    "Onde achar: dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Bancos", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                InfoDot(
+                    "Item IDs dos bancos",
+                    "Opcionais: se ficarem vazios eu tento achar suas conexões sozinho.\n" +
+                        "Onde achar: dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID.",
+                )
+            }
+            Spacer(Modifier.height(6.dp))
             ItemsEditor(drafts, { drafts = it })
             Spacer(Modifier.height(16.dp))
             Button(
@@ -157,33 +176,38 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val hide = ui.local.hideValues
     ScreenScaffold("Metas", onBack) {
         d?.let {
-            SectionCard("Como calculo") {
-                Text(
-                    "Reserva atual ${Fmt.money(it.reserve, hide)}, rendendo ~${Fmt.pct(it.monthlyYieldRate)} ao mês, " +
-                        "com aporte líquido médio de ${Fmt.signed(it.netMonthlyContribution, hide)}/mês (crescimento médio menos rendimento).",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Pill("Aporte médio ${Fmt.signed(it.netMonthlyContribution, hide)}/mês", MaterialTheme.colorScheme.onSurfaceVariant, leading = "💸")
+                InfoDot(
+                    "Como calculo",
+                    "Reserva atual ${Fmt.money(it.reserve, hide)}, rendendo ~${Fmt.pct(it.monthlyYieldRate)} ao mês.\n" +
+                        "Aporte líquido médio de ${Fmt.signed(it.netMonthlyContribution, hide)}/mês (crescimento médio menos rendimento).\n" +
+                        "Com isso calculo, por juros compostos, quantos meses faltam para cada meta.",
                 )
             }
         }
-        ui.local.goals.forEach { goal ->
+        ui.local.goals.forEachIndexed { i, goal ->
             val proj = d?.goals?.firstOrNull { it.goal.id == goal.id }
-            SectionCard(goal.name) {
+            SectionCard(goal.name, index = i) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(Fmt.money(goal.target, hide), style = MaterialTheme.typography.headlineMedium)
-                        val m = proj?.months
-                        Text(
-                            when {
-                                proj == null -> "Atualize para calcular"
-                                m == null -> "Não alcança no ritmo atual"
-                                m <= 0.0 -> "Alcançada 🎉"
-                                else -> "Em ~${Fmt.months(m)} · ${proj.eta?.let { Fmt.monthYear(it) } ?: ""}"
-                            },
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        proj?.let { p -> Text("Faltam ${Fmt.money(p.missing, hide)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Text(Fmt.money(goal.target, hide), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { vm.removeGoal(goal.id) }) { Icon(Icons.Filled.DeleteOutline, "Apagar meta", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Spacer(Modifier.height(8.dp))
+                val m = proj?.months
+                ScribbleProgress((proj?.progress ?: 0.0).toFloat(), seed = 500 + i, color = if (m != null && m <= 0.0) Positive else MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when {
+                        proj == null -> Pill("Atualize para calcular", MaterialTheme.colorScheme.onSurfaceVariant)
+                        m == null -> Pill("não alcança no ritmo atual", Negative, Negative.copy(alpha = 0.12f))
+                        m <= 0.0 -> Pill("alcançada!", Positive, Positive.copy(alpha = 0.12f), leading = "🎉")
+                        else -> Pill("~${Fmt.months(m)}" + (proj.eta?.let { " · ${Fmt.monthYear(it).lowercase()}" } ?: ""), MaterialTheme.colorScheme.onSurfaceVariant, leading = "⏱")
                     }
-                    IconButton(onClick = { vm.removeGoal(goal.id) }) { Icon(Icons.Filled.DeleteOutline, "Apagar meta") }
+                    proj?.takeIf { it.missing > 0.5 }?.let { p -> Pill("faltam ${Fmt.money(p.missing, hide)}", MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
@@ -233,13 +257,25 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             )
             return@ScreenScaffold
         }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pill("Escolha o que entra na reserva", MaterialTheme.colorScheme.onSurfaceVariant, leading = "🐷")
+            InfoDot(
+                "Como usar",
+                "• O interruptor põe ou tira o grupo inteiro da reserva.\n" +
+                    "• Toque num grupo para ver cada aplicação e ajustar o % do CDI.\n" +
+                    "Conexões com os bancos ficam em Ajustes.",
+            )
+        }
         val groups = SourceGroups.group(d.sources, d.cdiAnnual)
-        groups.groupBy { it.institution }.forEach { (inst, list) ->
+        groups.groupBy { it.institution }.entries.forEachIndexed { idx, (inst, list) ->
             val money = list.flatMap { it.members }.filter { it.source.kind != SourceKind.CREDIT_CARD }
             val inReserve = money.filter { it.inReserve }.sumOf { it.source.balance }
             val yieldMonth = money.sumOf { it.monthYield }
             val card = list.flatMap { it.members }.filter { it.source.kind == SourceKind.CREDIT_CARD }
-            SectionCard(inst, Icons.Filled.AccountBalance) {
+            SectionCard(inst, Icons.Filled.AccountBalance, index = idx) {
                 Text("Na reserva", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(Fmt.money(inReserve, hide), style = MaterialTheme.typography.headlineMedium)
                 Text(
@@ -251,12 +287,6 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 list.forEach { g -> GroupRow(g, ui, vm, hide) }
             }
         }
-        Text(
-            "Toque num grupo para ver cada aplicação. O interruptor tira ou põe o grupo inteiro na reserva. " +
-                "Conexões com os bancos ficam em Ajustes.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-        )
         ErrorText(ui)
     }
 }
@@ -355,7 +385,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
     var drafts by remember(ui.local.items) { mutableStateOf(draftsFrom(ui.local.items)) }
     ScreenScaffold("Ajustes", onBack) {
-        SectionCard("Conexões com bancos", Icons.Filled.Link) {
+        SectionCard("Conexões com bancos", Icons.Filled.Link, index = 0) {
             ui.local.lastSync?.items?.takeIf { it.isNotEmpty() }?.let { infos ->
                 infos.forEach { info ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -375,13 +405,11 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
             }
         }
-        SectionCard("Salário") {
-            Text(
-                "Valor líquido que cai na conta e o dia em que costuma cair. Extras eu identifico sozinho no extrato " +
-                    "(entradas que não são o salário nem transferências entre suas contas).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
+        SectionCard(
+            "Salário", Icons.Filled.AccountBalanceWallet, index = 1,
+            info = "Valor líquido que cai na conta e o dia em que costuma cair.\n" +
+                "Extras eu identifico sozinho no extrato: entradas que não são o salário nem transferências entre suas contas.",
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     salary, { t -> salary = t; vm.setSalary(parseMoney(t), salaryDay.toIntOrNull()) },
@@ -397,19 +425,17 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 )
             }
         }
-        SectionCard("CDI de reserva") {
-            Text(
-                "Uso o CDI do dia direto do Banco Central. Se ele não responder, uso este valor (% ao ano).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
+        SectionCard(
+            "CDI de reserva", Icons.Filled.Savings, index = 2,
+            info = "Uso o CDI do dia direto do Banco Central. Se ele não responder, uso este valor (% ao ano).",
+        ) {
             OutlinedTextField(
                 cdi, { t -> cdi = t; t.replace(",", ".").toDoubleOrNull()?.let { vm.setCdiFallback(it) } },
                 singleLine = true, label = { Text("CDI anual %") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
         }
-        SectionCard("Trocar credenciais da Pluggy", Icons.Filled.Lock) {
+        SectionCard("Trocar credenciais da Pluggy", Icons.Filled.Lock, index = 3) {
             OutlinedTextField(clientId, { clientId = it }, label = { Text("Novo Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -423,12 +449,10 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 shape = RoundedCornerShape(50),
             ) { Text("Validar e salvar") }
         }
-        SectionCard("Privacidade") {
-            Text(
-                "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android. ",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
+        SectionCard(
+            "Privacidade", index = 4,
+            info = "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android.",
+        ) {
             Button(
                 onClick = { confirmWipe = true },
                 colors = ButtonDefaults.buttonColors(containerColor = Negative),
@@ -451,8 +475,8 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
 @Composable
 fun LoadingScreen() {
     Surface(Modifier.fillMaxSize(), color = NuPurple) {
-        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = Color.White)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            ScribbleLoader(Color.White, size = 56.dp)
         }
     }
 }
