@@ -196,7 +196,7 @@ fun Pill(
                 Text(leading, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.width(6.dp))
             }
-            Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+            Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false)
         }
     }
 }

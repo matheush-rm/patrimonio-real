@@ -200,7 +200,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
             ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 120.dp, seed = 7)
             if (d != null) {
                 Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Pill("Reserva ${Fmt.money(d.reserve, hide)}", Color.White, Color.White.copy(alpha = 0.16f), leading = "🐷")
                     Pill("Cartão −${Fmt.money(d.cardCommitted, hide)}", Color.White, Color.White.copy(alpha = 0.16f), leading = "💳")
                 }
