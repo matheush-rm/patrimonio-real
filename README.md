@@ -10,6 +10,23 @@ App Android (Kotlin + Jetpack Compose, visual estilo Nubank) que lê Nubank e In
 - **Quanto vou guardar no mês**: salário (informado por você) + extras detectados no extrato + rendimento − cartão previsto − saídas da conta previstas.
 - **Fim do mês**: reserva e patrimônio real esperados.
 
+## Abas
+
+O app tem duas abas, trocadas pelo **menu flutuante** embaixo (com o botão da IA ao lado):
+
+- **Patrimônio** — tudo acima: reserva, rendimento, cartão comprometido, fim do mês, projeção e metas.
+- **Finanças** — gestão do dia a dia, mês a mês (setas no topo):
+  - **Sobrou no mês**: entradas − saídas, com a % da renda guardada.
+  - **Para onde vai**: rosca e lista por categoria (cada uma com ícone), comparando com a média.
+  - **Ritmo de gastos**: gasto acumulado dia a dia × como os meses anteriores costumam acumular.
+  - **De onde vem**: salário, Pix recebidos, rendimentos, estornos/cashback…
+  - **Entradas x saídas** mês a mês, **maiores gastos** e **assinaturas/recorrentes**.
+  - **Extrato** geral de cartão + conta: busca (em todos os meses), filtros e detalhes de cada item.
+
+Pagamento de fatura e transferências entre suas contas/caixinhas não contam como gasto nem entrada (as compras do cartão já entram uma a uma); dá para vê-las no extrato com o filtro "Entre contas".
+
+**IA por aba**: o botão ✨ monta um texto com os números da aba aberta para colar na IA que você quiser. No Patrimônio ela é especialista em reserva, rendimentos e metas; em Finanças, em orçamento e gastos do mês escolhido. Pix e boletos vão só como categoria, nunca com nomes de pessoas.
+
 ## Segurança
 
 - **Bloqueio do app**: ao abrir (e ao voltar depois de 30 s em segundo plano) pede a **digital** ou a **senha/PIN/padrão do celular**. Se o celular não tiver bloqueio de tela configurado, o app abre direto.
@@ -61,4 +78,5 @@ Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cad
 
 - Kotlin 2.1, Compose BOM 2024.12, AGP 8.7, minSdk 26.
 - `gradle :app:testDebugUnitTest` roda os testes dos cálculos.
+- Push em qualquer branch fora da `main` roda a checagem (testes + build debug) sem publicar release.
 - Build local de debug: abra no Android Studio. Release assinada só acontece no CI.
