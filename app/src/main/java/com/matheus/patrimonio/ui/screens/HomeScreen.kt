@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -76,7 +77,6 @@ import com.matheus.patrimonio.ui.components.InfoSheet
 import com.matheus.patrimonio.ui.components.LegendRow
 import com.matheus.patrimonio.ui.components.LineChart
 import com.matheus.patrimonio.ui.components.Pill
-import com.matheus.patrimonio.ui.components.QuickAction
 import com.matheus.patrimonio.ui.components.ScribbleArrow
 import com.matheus.patrimonio.ui.components.ScribbleLoader
 import com.matheus.patrimonio.ui.components.ScribbleProgress
@@ -120,15 +120,17 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Header(ui, d, hide, onToggleHide, onRefresh)
+            Header(ui, d, hide, onToggleHide, onRefresh, onNavigate)
+            // Atalhos: metas, extrato e contas (atualizar fica no topo e no puxar para baixo)
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 18.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                QuickAction(Icons.Filled.Flag, "Metas", seed = 1) { onNavigate(Screen.GOALS) }
-                QuickAction(Icons.Filled.AccountBalance, "Contas", seed = 2) { onNavigate(Screen.SOURCES) }
-                QuickAction(Icons.Filled.Refresh, "Atualizar", seed = 3) { onRefresh() }
-                QuickAction(Icons.Filled.Settings, "Ajustes", seed = 4) { onNavigate(Screen.SETTINGS) }
+                val goals = ui.local.goals.size
+                ShortcutTile(Icons.Filled.Flag, "Metas", if (goals == 0) "criar uma" else "$goals ${if (goals == 1) "meta" else "metas"}", seed = 1, index = 0) { onNavigate(Screen.GOALS) }
+                ShortcutTile(Icons.AutoMirrored.Filled.ReceiptLong, "Extrato", "para onde vai", seed = 2, index = 1) { onNavigate(Screen.FINANCE) }
+                val accounts = d?.sources?.count { it.source.kind != com.matheus.patrimonio.domain.SourceKind.CREDIT_CARD } ?: 0
+                ShortcutTile(Icons.Filled.AccountBalance, "Contas", if (accounts > 0) "$accounts contas" else "seus bancos", seed = 3, index = 2) { onNavigate(Screen.SOURCES) }
             }
             ui.error?.let { err -> Banner(err, Negative, onDismissError) }
             if (d != null) {
@@ -160,31 +162,16 @@ fun HomeScreen(
 // ---------------------------------------------------------------- Topo roxo
 
 @Composable
-private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -> Unit, onRefresh: () -> Unit) {
+private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -> Unit, onRefresh: () -> Unit, onNavigate: (Screen) -> Unit) {
     var showBanks by remember { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
-    ) {
-        HeaderDoodles(Modifier.matchParentSize())
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 22.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) { Text("M", color = Color.White, style = MaterialTheme.typography.titleMedium) }
-                Spacer(Modifier.width(12.dp))
-                Text("Olá, Matheus", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = onToggleHide) {
-                    Icon(if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Ocultar valores", tint = Color.White)
-                }
-                IconButton(onClick = onRefresh, enabled = !ui.syncing) {
-                    val t = rememberInfiniteTransition(label = "spin")
-                    val a by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
-                    Icon(Icons.Filled.Refresh, "Atualizar", tint = Color.White, modifier = Modifier.rotate(if (ui.syncing) a else 0f))
-                }
-            }
+    PurpleHeader {
+            TopBar(
+                ui, "Olá, Matheus",
+                onProfile = { onNavigate(Screen.SOURCES) },
+                onToggleHide = onToggleHide,
+                onRefresh = onRefresh,
+                onSettings = { onNavigate(Screen.SETTINGS) },
+            )
             Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Patrimônio real", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge)
@@ -226,7 +213,6 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
                 Spacer(Modifier.width(8.dp))
                 Text(status, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
             }
-        }
     }
     val s = ui.local.lastSync
     if (showBanks && s != null) {

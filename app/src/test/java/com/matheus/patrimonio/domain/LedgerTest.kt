@@ -91,4 +91,12 @@ class LedgerTest {
         assertTrue(dec.partial)
         assertEquals(5_000.0 - 489.90, dec.net, 0.001)
     }
+
+    @Test fun cleansAccountTitles() {
+        assertEquals("Mtc Locacoes e Pe", Ledger.accountTitle("Transferência enviada pelo Pix|MTC LOCACOES E PE · Transfer - PIX", Category.PIX_OUT))
+        assertEquals("Avancee Comercio e Servicos A", Ledger.accountTitle("Pagamento efetuado|AVANCEE COMERCIO E SERVICOS A", Category.SERVICES))
+        assertEquals("Maria Souza", Ledger.accountTitle("Pix recebido - MARIA SOUZA", Category.TRANSFER_IN))
+        assertEquals("Pagamento de Fatura", Ledger.accountTitle("Pagamento de fatura", Category.CARD_BILL))
+        assertEquals(Category.SERVICES, Ledger.categorize("Services", "x", expense = true))
+    }
 }

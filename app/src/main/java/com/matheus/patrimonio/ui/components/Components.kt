@@ -261,8 +261,12 @@ fun LegendRow(color: Color, label: String, value: String, valueColor: Color = Ma
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = valueColor)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.4f))
+        // Pesos dividem a linha: um valor longo quebra linha em vez de espremer o rótulo até sumir
+        Text(
+            value, style = MaterialTheme.typography.bodyMedium, color = valueColor, textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp),
+        )
     }
 }
 

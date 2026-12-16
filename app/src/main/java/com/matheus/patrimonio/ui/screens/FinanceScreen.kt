@@ -44,7 +44,9 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +80,7 @@ import com.matheus.patrimonio.domain.FinanceView
 import com.matheus.patrimonio.domain.Insights
 import com.matheus.patrimonio.domain.Ledger
 import com.matheus.patrimonio.domain.MonthSummary
+import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
 import com.matheus.patrimonio.ui.components.CategoryIcon
@@ -102,6 +105,7 @@ import com.matheus.patrimonio.ui.components.TileRow
 import com.matheus.patrimonio.ui.components.styleOf
 import com.matheus.patrimonio.ui.theme.Coral
 import com.matheus.patrimonio.ui.theme.MoneyBig
+import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.NuPurple
 import com.matheus.patrimonio.ui.theme.NuPurpleDeep
@@ -127,6 +131,7 @@ fun FinanceScreen(
     onRefresh: () -> Unit,
     onToggleHide: () -> Unit,
     onDismissError: () -> Unit,
+    onNavigate: (Screen) -> Unit,
 ) {
     val hide = ui.local.hideValues
     val scroll = rememberScrollState()
@@ -146,7 +151,7 @@ fun FinanceScreen(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            FinanceHeader(ui, view, summary, hide, onMonth, onToggleHide, onRefresh)
+            FinanceHeader(ui, view, summary, hide, onMonth, onToggleHide, onRefresh, { onNavigate(Screen.SOURCES) }, { onNavigate(Screen.SETTINGS) })
             ui.error?.let { err -> Banner(err, Negative, onDismissError) }
             if (view != null && summary != null) {
                 Spacer(Modifier.height(10.dp))
@@ -194,30 +199,11 @@ private fun FinanceHeader(
     onMonth: (YearMonth) -> Unit,
     onToggleHide: () -> Unit,
     onRefresh: () -> Unit,
+    onProfile: () -> Unit,
+    onSettings: () -> Unit,
 ) {
-    Box(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
-    ) {
-        HeaderDoodles(Modifier.matchParentSize())
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 22.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) { Text("M", color = Color.White, style = MaterialTheme.typography.titleMedium) }
-                Spacer(Modifier.width(12.dp))
-                Text("Suas finanças", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = onToggleHide) {
-                    Icon(if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Ocultar valores", tint = Color.White)
-                }
-                IconButton(onClick = onRefresh, enabled = !ui.syncing) {
-                    val t = rememberInfiniteTransition(label = "spin")
-                    val a by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
-                    Icon(Icons.Filled.Refresh, "Atualizar", tint = Color.White, modifier = Modifier.rotate(if (ui.syncing) a else 0f))
-                }
-            }
+    PurpleHeader {
+            TopBar(ui, "Suas finanças", onProfile, onToggleHide, onRefresh, onSettings)
             Spacer(Modifier.height(14.dp))
 
             // Seletor de mês: ‹ Dezembro de 2026 ›
@@ -268,7 +254,6 @@ private fun FinanceHeader(
                     Text(status, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
                 }
             }
-        }
     }
 }
 
@@ -652,28 +637,53 @@ private fun EntryRow(e: Entry, hide: Boolean, showDate: Boolean = false, onClick
     }
 }
 
+private val longDate: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM 'de' yyyy", Fmt.BR)
+
+/** Onde a movimentação aconteceu, sem o nome jurídico comprido que alguns bancos mandam. */
+private fun whereLabel(e: Entry): String {
+    val short = e.sourceName.takeIf { it.length <= 24 && !it.contains("S.A", ignoreCase = true) }
+    return if (e.origin == EntryOrigin.CARD) "Cartão ${e.institution}" + (short?.let { " · $it" } ?: "")
+    else "Conta ${e.institution}"
+}
+
 @Composable
 private fun EntrySheet(e: Entry, hide: Boolean, onDismiss: () -> Unit) {
+    val st = styleOf(e.category)
+    val kindLabel = when {
+        !e.counts -> "Entre contas"
+        e.amount > 0 -> if (e.category.type == CategoryType.EXPENSE) "Estorno" else "Entrada"
+        else -> "Saída"
+    }
     InfoSheet(e.title, onDismiss) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryIcon(e.category, 52.dp)
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(
-                    Fmt.signed(e.amount, hide), style = MaterialTheme.typography.headlineMedium,
-                    color = if (!e.counts) MaterialTheme.colorScheme.onSurfaceVariant else if (e.amount > 0) Positive else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(e.category.label, style = MaterialTheme.typography.labelLarge, color = styleOf(e.category).color)
+        // Destaque: ícone, valor e categoria
+        Surface(color = st.color.copy(alpha = 0.10f), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CategoryIcon(e.category, 56.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        Fmt.signed(e.amount, hide), style = MoneyMid, maxLines = 1,
+                        color = if (!e.counts) MaterialTheme.colorScheme.onSurfaceVariant else if (e.amount > 0) Positive else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Pill(e.category.label, st.color, st.color.copy(alpha = 0.16f))
+                        Pill(kindLabel, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surface)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        val dim = MaterialTheme.colorScheme.outline
-        LegendRow(dim, "Data", e.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))
-        LegendRow(dim, "Onde", if (e.origin == EntryOrigin.CARD) "Cartão ${e.institution} · ${e.sourceName}" else "${e.institution} · ${e.sourceName}")
-        e.installment?.let { LegendRow(dim, "Parcela", it) }
-        if (e.rawDescription.isNotBlank() && e.rawDescription != e.title) LegendRow(dim, "No extrato", e.rawDescription.take(40))
+        Spacer(Modifier.height(12.dp))
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                DetailRow("Data", e.date.format(longDate).replaceFirstChar { it.uppercase() })
+                DetailRow("Onde", whereLabel(e))
+                e.installment?.let { DetailRow("Parcela", it) }
+                if (e.rawDescription.isNotBlank()) DetailRow("Como aparece no banco", e.rawDescription, last = true)
+            }
+        }
         if (!e.counts) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 if (e.category == Category.CARD_BILL) "Pagamento de fatura não conta como gasto: as compras do cartão já aparecem uma a uma."
                 else "Movimento entre suas próprias contas/caixinhas: não é entrada nem saída de verdade.",
@@ -681,6 +691,17 @@ private fun EntrySheet(e: Entry, hide: Boolean, onDismiss: () -> Unit) {
             )
         }
     }
+}
+
+/** Rótulo pequeno em cima, valor embaixo: textos longos quebram linha sem espremer o rótulo. */
+@Composable
+private fun DetailRow(label: String, value: String, last: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+    if (!last) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
 }
 
 /** Mês padrão: o atual, se houver dados; senão o último com dados. */

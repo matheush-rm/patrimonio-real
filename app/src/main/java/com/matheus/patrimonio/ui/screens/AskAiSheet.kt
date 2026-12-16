@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.matheus.patrimonio.domain.AiPrompt
 import com.matheus.patrimonio.domain.AiTopic
 import com.matheus.patrimonio.ui.components.LocalBoil
 import com.matheus.patrimonio.ui.components.roughPath
@@ -98,7 +99,9 @@ fun AskAiSheet(
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
 
-    fun text() = build(question, round)
+    // Montar o texto nunca pode derrubar o app: se algo falhar, mostra o aviso no lugar.
+    fun text(): String = runCatching { build(question, round) }
+        .getOrElse { "Não consegui montar o texto com seus números (${it.javaClass.simpleName}). Atualize os dados e tente de novo." }
 
     InfoSheet(topic.title, onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,7 +155,7 @@ fun AskAiSheet(
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
                 Text(
                     // Com o olho fechado a prévia também esconde os valores; o texto enviado é o real.
-                    if (hide) text().replace(Regex("R\\$\\s?[\\d.,]+"), "R$ ••••") else text(),
+                    if (hide) AiPrompt.maskValues(text()) else text(),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(14.dp),
                 )

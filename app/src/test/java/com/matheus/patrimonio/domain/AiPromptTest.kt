@@ -34,6 +34,12 @@ class AiPromptTest {
         assertTrue(t.contains("análise geral"))
     }
 
+    @Test fun masksValuesWithoutCrashing() {
+        val t = AiPrompt.maskValues(AiPrompt.build(d, "x"))
+        assertFalse(t.contains("51.000,00"))
+        assertTrue(t.contains("R$ ••••"))
+    }
+
     @Test fun roundsToHundreds() {
         val t = AiPrompt.build(d, "x", round = true)
         assertTrue(t.contains("1.200") && !t.contains("1.234,56"))

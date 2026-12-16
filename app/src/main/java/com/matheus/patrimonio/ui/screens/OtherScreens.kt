@@ -1,41 +1,44 @@
 package com.matheus.patrimonio.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Savings
-import com.matheus.patrimonio.domain.SourceGroup
-import com.matheus.patrimonio.domain.SourceGroups
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,94 +55,106 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.matheus.patrimonio.domain.SourceGroup
+import com.matheus.patrimonio.domain.SourceGroups
 import com.matheus.patrimonio.domain.SourceKind
 import com.matheus.patrimonio.ui.AppViewModel
 import com.matheus.patrimonio.ui.UiState
+import com.matheus.patrimonio.ui.components.BubbleIcon
 import com.matheus.patrimonio.ui.components.Fmt
-import com.matheus.patrimonio.ui.components.ItemsEditor
-import com.matheus.patrimonio.ui.components.draftsFrom
-import com.matheus.patrimonio.ui.components.SectionCard
-import com.matheus.patrimonio.ui.components.HeaderDoodles
-import com.matheus.patrimonio.ui.components.InfoDot
 import com.matheus.patrimonio.ui.components.GoalAmounts
+import com.matheus.patrimonio.ui.components.HeaderStat
+import com.matheus.patrimonio.ui.components.InfoDot
+import com.matheus.patrimonio.ui.components.InfoSheet
+import com.matheus.patrimonio.ui.components.ItemsEditor
 import com.matheus.patrimonio.ui.components.Pill
 import com.matheus.patrimonio.ui.components.ScribbleLoader
 import com.matheus.patrimonio.ui.components.ScribbleProgress
-import com.matheus.patrimonio.ui.components.ScribbleUnderline
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
-import com.matheus.patrimonio.ui.theme.Positive
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import com.matheus.patrimonio.ui.components.SectionCard
+import com.matheus.patrimonio.ui.components.draftsFrom
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.NuPurple
+import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.Positive
+import com.matheus.patrimonio.ui.theme.Warning
+import kotlin.math.abs
 
 private fun parseMoney(s: String): Double? =
     s.replace("R$", "").replace(" ", "").let { t ->
         if (t.contains(",")) t.replace(".", "").replace(",", ".") else t
     }.toDoubleOrNull()
 
+private val FieldShape = RoundedCornerShape(20.dp)
+
 @Composable
-private fun PurpleTop(title: String, onBack: (() -> Unit)?) {
-    Box(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
+private fun ErrorBanner(ui: UiState, vm: AppViewModel) {
+    ui.error?.let { Banner(it, Negative) { vm.dismissError() } }
+}
+
+/** Dica curta em cartão claro, no lugar das pílulas soltas das telas antigas. */
+@Composable
+private fun Hint(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        HeaderDoodles(Modifier.matchParentSize())
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 18.dp)) {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
-            else Spacer(Modifier.height(16.dp))
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 90.dp)
-            }
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }
 
+/** Botão principal flutuante em pílula roxa, no mesmo espírito do menu de baixo. */
 @Composable
-private fun ScreenScaffold(title: String, onBack: (() -> Unit)?, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PurpleTop(title, onBack)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(vertical = 10.dp)
-        ) { content() }
+private fun FloatingAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier.navigationBarsPadding().padding(bottom = 16.dp)
+            .shadow(14.dp, shape).clip(shape)
+            .background(Brush.linearGradient(listOf(NuPurple, NuPurpleDeep)))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Add, null, tint = Color.White)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge)
     }
 }
 
-@Composable
-private fun ErrorText(ui: UiState) {
-    ui.error?.let {
-        Text(it, color = Negative, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-    }
-}
-
-// ---------------------------------------------------------------- Setup
+// ---------------------------------------------------------------- Configurar (primeiro uso)
 
 @Composable
 fun SetupScreen(ui: UiState, vm: AppViewModel) {
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var drafts by remember { mutableStateOf(draftsFrom(ui.local.items, listOf("Nubank", "Inter"))) }
-    ScreenScaffold("Configurar", null) {
+    DetailScaffold("Bem-vindo", "Conecte sua Pluggy para o app ler seus bancos.", onBack = null) {
         SectionCard(
             "Conecte sua Pluggy", Icons.Filled.Lock,
             info = "Tudo fica só neste aparelho, criptografado com uma chave do Android Keystore.\nNada vai para nuvem, backup ou repositório.",
         ) {
             Pill("Fica só no seu celular", Positive, Positive.copy(alpha = 0.12f), leading = "🔒")
             Spacer(Modifier.height(14.dp))
-            OutlinedTextField(clientId, { clientId = it }, label = { Text("Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(clientId, { clientId = it }, label = { Text("Client ID") }, singleLine = true, shape = FieldShape, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 secret, { secret = it }, label = { Text("Client Secret") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
+                shape = FieldShape, modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,12 +174,12 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(50),
             ) {
-                if (ui.syncing) CircularProgressIndicator(Modifier.height(22.dp).width(22.dp), color = Color.White, strokeWidth = 2.dp)
+                if (ui.syncing) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
                 else Text("Validar e salvar")
             }
             ui.syncStep?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
         }
-        ErrorText(ui)
+        ErrorBanner(ui, vm)
     }
 }
 
@@ -175,24 +190,26 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var showAdd by remember { mutableStateOf(false) }
     val d = ui.dashboard
     val hide = ui.local.hideValues
-    ScreenScaffold("Metas", onBack) {
-        d?.let {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Pill("Aporte médio ${Fmt.signed(it.netMonthlyContribution, hide)}/mês", MaterialTheme.colorScheme.onSurfaceVariant, leading = "💸")
-                InfoDot(
-                    "Como calculo",
-                    "Reserva atual ${Fmt.money(it.reserve, hide)}, rendendo ~${Fmt.pct(it.monthlyYieldRate)} ao mês.\n" +
-                        "Aporte líquido médio de ${Fmt.signed(it.netMonthlyContribution, hide)}/mês (crescimento médio menos rendimento).\n" +
-                        "Com isso calculo, por juros compostos, quantos meses faltam para cada meta.",
-                )
+    DetailScaffold(
+        "Metas",
+        subtitle = d?.let { "Aporte médio de ${Fmt.signed(it.netMonthlyContribution, hide)} por mês, rendendo ~${Fmt.pct(it.monthlyYieldRate)} a.m." },
+        onBack = onBack,
+        top = if (d != null) {
+            {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeaderStat("🐷", "Reserva", Fmt.money(d.reserve, hide))
+                    HeaderStat("🎯", "Metas", "${ui.local.goals.size}")
+                }
             }
+        } else null,
+        overlay = { FloatingAction("Nova meta", Modifier.align(Alignment.BottomCenter)) { showAdd = true } },
+    ) {
+        if (ui.local.goals.isEmpty()) {
+            Hint("Crie uma meta e eu calculo, com juros compostos e seu aporte médio, quando você chega lá.")
         }
         ui.local.goals.forEachIndexed { i, goal ->
             val proj = d?.goals?.firstOrNull { it.goal.id == goal.id }
-            SectionCard(goal.name, index = i) {
+            SectionCard(goal.name, Icons.Filled.Flag, index = i) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Fmt.money(goal.target, hide), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                     IconButton(onClick = { vm.removeGoal(goal.id) }) { Icon(Icons.Filled.DeleteOutline, "Apagar meta", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -203,6 +220,7 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 proj?.let { p -> GoalAmounts(goal.target - p.missing, p.missing, hide) }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    proj?.let { Pill(Fmt.pct(it.progress, 0), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer) }
                     when {
                         proj == null -> Pill("Atualize para calcular", MaterialTheme.colorScheme.onSurfaceVariant)
                         m == null -> Pill("não alcança no ritmo atual", Negative, Negative.copy(alpha = 0.12f))
@@ -212,88 +230,137 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        Button(
-            onClick = { showAdd = true },
-            modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp),
-            shape = RoundedCornerShape(50),
-        ) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Nova meta") }
     }
     if (showAdd) {
         var name by remember { mutableStateOf("") }
         var value by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Nova meta") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
-                    OutlinedTextField(
-                        value, { value = it }, label = { Text("Valor (R$)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    parseMoney(value)?.takeIf { it > 0 }?.let { vm.addGoal(name, it); showAdd = false }
-                }) { Text("Salvar") }
-            },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancelar") } },
-        )
+        InfoSheet("Nova meta", onDismiss = { showAdd = false }) {
+            OutlinedTextField(name, { name = it }, label = { Text("Nome") }, placeholder = { Text("Ex.: viagem, carro, reserva de emergência") }, singleLine = true, shape = FieldShape, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value, { value = it }, label = { Text("Valor (R$)") }, singleLine = true, shape = FieldShape,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            val amount = parseMoney(value)?.takeIf { it > 0 }
+            Button(
+                onClick = { amount?.let { vm.addGoal(name, it); showAdd = false } },
+                enabled = amount != null,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text("Criar meta") }
+        }
     }
 }
 
-// ---------------------------------------------------------------- Contas
+// ---------------------------------------------------------------- Perfil (bancos e contas)
 
 @Composable
 fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val d = ui.dashboard
     val hide = ui.local.hideValues
-    ScreenScaffold("Contas", onBack) {
+    val sync = ui.local.lastSync
+    val banks = sync?.items.orEmpty()
+    DetailScaffold(
+        "Matheus",
+        subtitle = buildString {
+            append("${banks.size.coerceAtLeast(ui.local.items.size)} ${if (banks.size == 1) "banco conectado" else "bancos conectados"}")
+            sync?.let { append(" · atualizado ${Fmt.ago(it.fetchedAt)}") }
+        },
+        onBack = onBack,
+        avatar = "M",
+        top = if (d != null) {
+            {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeaderStat("🐷", "Reserva", Fmt.money(d.reserve, hide))
+                    HeaderStat("💎", "Patrimônio", Fmt.money(d.realNetWorth, hide))
+                }
+            }
+        } else null,
+    ) {
+        ErrorBanner(ui, vm)
+        ConnectionsCard(ui, vm, 0)
         if (d == null) {
-            Text(
-                "Atualize para ver suas contas.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
-            )
-            return@ScreenScaffold
+            Hint("Atualize para ver suas contas.")
+            return@DetailScaffold
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Pill("Escolha o que entra na reserva", MaterialTheme.colorScheme.onSurfaceVariant, leading = "🐷")
-            InfoDot(
-                "Como usar",
-                "• O interruptor põe ou tira o grupo inteiro da reserva.\n" +
-                    "• Toque num grupo para ver cada aplicação e ajustar o % do CDI.\n" +
-                    "Conexões com os bancos ficam em Ajustes.",
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Hint("O interruptor põe ou tira o grupo da reserva. Toque num grupo para ajustar o rendimento (% do CDI).")
         val groups = SourceGroups.group(d.sources, d.cdiAnnual)
         groups.groupBy { it.institution }.entries.forEachIndexed { idx, (inst, list) ->
             val money = list.flatMap { it.members }.filter { it.source.kind != SourceKind.CREDIT_CARD }
             val inReserve = money.filter { it.inReserve }.sumOf { it.source.balance }
             val yieldMonth = money.sumOf { it.monthYield }
-            val card = list.flatMap { it.members }.filter { it.source.kind == SourceKind.CREDIT_CARD }
-            SectionCard(inst, Icons.Filled.AccountBalance, index = idx) {
-                Text("Na reserva", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionCard(inst, Icons.Filled.AccountBalance, index = idx + 1) {
+                Text("Na reserva", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(Fmt.money(inReserve, hide), style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Rende ~${Fmt.signed(yieldMonth, hide)} no mês" +
-                        if (card.isNotEmpty()) " · cartão ${Fmt.money(card.sumOf { kotlin.math.abs(it.source.balance) }, hide)}" else "",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                list.forEach { g -> GroupRow(g, ui, vm, hide) }
+                Spacer(Modifier.height(6.dp))
+                Pill("rende ~${Fmt.signed(yieldMonth, hide)} no mês", Positive, Positive.copy(alpha = 0.12f), leading = "📈")
+                Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.forEachIndexed { i, g -> GroupTile(g, ui, vm, hide, i) }
+                }
             }
         }
-        ErrorText(ui)
     }
 }
 
+/** Bancos conectados e status; a edição das conexões fica recolhida. */
 @Composable
-private fun GroupRow(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boolean) {
+private fun ConnectionsCard(ui: UiState, vm: AppViewModel, index: Int) {
+    var editing by remember { mutableStateOf(false) }
+    var drafts by remember(ui.local.items) { mutableStateOf(draftsFrom(ui.local.items)) }
+    val infos = ui.local.lastSync?.items.orEmpty()
+    SectionCard(
+        "Bancos conectados", Icons.Filled.Link, index = index,
+        info = "Conexões do Meu Pluggy. Puxe a tela das abas para baixo para pedir dados novos aos bancos.",
+    ) {
+        if (infos.isEmpty()) {
+            Text("Nenhum dado ainda.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        infos.forEachIndexed { i, info ->
+            val ok = info.status == null || info.status == "UPDATED"
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    BubbleIcon(Icons.Filled.AccountBalance, seed = 40 + i, size = 40.dp)
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface).padding(2.dp).clip(CircleShape)
+                            .background(if (ok) Positive else Warning)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(info.name, style = MaterialTheme.typography.bodyLarge)
+                    Text("atualizado ${Fmt.ago(info.lastUpdatedAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!ok) Pill(info.status.orEmpty(), Warning, Warning.copy(alpha = 0.14f))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { editing = !editing }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Editar conexões", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            Icon(if (editing) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        AnimatedVisibility(editing) {
+            Column {
+                ItemsEditor(drafts, { drafts = it })
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.updateItems(drafts) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
+                    OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar sozinho") }
+                }
+            }
+        }
+    }
+}
+
+/** Um grupo de contas/caixinhas em bloco arredondado, com interruptor da reserva e ajuste de CDI. */
+@Composable
+private fun GroupTile(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boolean, i: Int) {
     var open by remember(g.key) { mutableStateOf(false) }
     val isCard = g.members.all { it.source.kind == SourceKind.CREDIT_CARD }
     val icon = when {
@@ -302,54 +369,61 @@ private fun GroupRow(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boolea
         else -> Icons.Filled.AccountBalanceWallet
     }
     val multi = g.members.size > 1
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(enabled = multi || !isCard) { open = !open }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(g.title, style = MaterialTheme.typography.bodyLarge)
-            val sub = buildList {
-                if (multi) add("${g.members.size} aplicações")
-                if (!isCard && g.cdiPercent == null) g.members.firstOrNull()?.let { if (it.monthlyRate > 0) add("${Fmt.pct(it.monthlyRate)} a.m.") }
-                if (!isCard && g.inReserveCount in 1 until g.members.size) add("${g.inReserveCount} na reserva")
-            }.joinToString(" · ")
-            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(
-            if (isCard) Fmt.signed(-g.members.sumOf { kotlin.math.abs(it.source.balance) }, hide) else Fmt.money(g.total, hide),
-            style = MaterialTheme.typography.titleMedium,
-            color = if (isCard) Negative else Color.Unspecified,
-        )
-        if (!isCard) {
-            Spacer(Modifier.width(8.dp))
-            Switch(
-                checked = g.inReserveCount > 0,
-                onCheckedChange = { on -> g.members.forEach { vm.setSourcePref(it.source.id, include = on) } },
-            )
-        }
-    }
-    if (open && !isCard) {
-        Column(Modifier.padding(start = 34.dp, bottom = 12.dp)) {
-            CdiField(
-                key = g.key,
-                initial = g.members.mapNotNull { ui.local.sourcePrefs[it.source.id]?.cdiPercent }.distinct().singleOrNull(),
-                label = if (multi) "% do CDI do grupo (opcional)" else "% do CDI (opcional)",
-            ) { v -> g.members.forEach { m -> if (v == null) vm.setSourcePref(m.source.id, clearCdi = true) else vm.setSourcePref(m.source.id, cdiPercent = v) } }
-            if (multi) {
-                Spacer(Modifier.height(6.dp))
-                g.members.forEach { m ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${Fmt.money(m.source.balance, hide)}  ·  ${Fmt.pct(m.monthlyRate)} a.m.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(checked = m.inReserve, onCheckedChange = { vm.setSourcePref(m.source.id, include = it) })
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(enabled = !isCard) { open = !open }
+                    .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BubbleIcon(
+                    icon, seed = g.key.hashCode() + i, size = 38.dp,
+                    tint = if (isCard) Negative else MaterialTheme.colorScheme.primary,
+                    bg = if (isCard) Negative.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primaryContainer,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(g.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val sub = buildList {
+                        if (multi) add("${g.members.size} aplicações")
+                        g.cdiPercent?.let { add("$it% do CDI") }
+                        if (!isCard && g.cdiPercent == null) g.members.firstOrNull()?.let { if (it.monthlyRate > 0) add("${Fmt.pct(it.monthlyRate)} a.m.") }
+                        if (!isCard && g.inReserveCount in 1 until g.members.size) add("${g.inReserveCount} na reserva")
+                    }.joinToString(" · ")
+                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (isCard) Fmt.signed(-g.members.sumOf { abs(it.source.balance) }, hide) else Fmt.money(g.total, hide),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isCard) Negative else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (!isCard) {
+                    Switch(
+                        checked = g.inReserveCount > 0,
+                        onCheckedChange = { on -> g.members.forEach { vm.setSourcePref(it.source.id, include = on) } },
+                    )
+                }
+            }
+            if (open && !isCard) {
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    CdiField(
+                        key = g.key,
+                        initial = g.members.mapNotNull { ui.local.sourcePrefs[it.source.id]?.cdiPercent }.distinct().singleOrNull(),
+                        label = if (multi) "% do CDI do grupo (opcional)" else "% do CDI (opcional)",
+                    ) { v -> g.members.forEach { m -> if (v == null) vm.setSourcePref(m.source.id, clearCdi = true) else vm.setSourcePref(m.source.id, cdiPercent = v) } }
+                    if (multi) {
+                        Spacer(Modifier.height(6.dp))
+                        g.members.forEach { m ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${Fmt.money(m.source.balance, hide)}  ·  ${Fmt.pct(m.monthlyRate)} a.m.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Switch(checked = m.inReserve, onCheckedChange = { vm.setSourcePref(m.source.id, include = it) })
+                            }
+                        }
                     }
                 }
             }
@@ -369,6 +443,7 @@ private fun CdiField(key: String, initial: Double?, label: String, onChange: (Do
         },
         label = { Text(label) },
         singleLine = true,
+        shape = FieldShape,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -384,83 +459,99 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var confirmWipe by remember { mutableStateOf(false) }
     var salary by remember { mutableStateOf(ui.local.salary?.let { String.format(Fmt.BR, "%.2f", it) } ?: "") }
     var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
-    var drafts by remember(ui.local.items) { mutableStateOf(draftsFrom(ui.local.items)) }
-    ScreenScaffold("Ajustes", onBack) {
-        SectionCard("Conexões com bancos", Icons.Filled.Link, index = 0) {
-            ui.local.lastSync?.items?.takeIf { it.isNotEmpty() }?.let { infos ->
-                infos.forEach { info ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                        Text(info.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(
-                            "atualizado ${Fmt.ago(info.lastUpdatedAt)}" + (info.status?.takeIf { it != "UPDATED" }?.let { " · $it" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            ItemsEditor(drafts, { drafts = it })
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.updateItems(drafts) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
-                OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar automaticamente") }
-            }
-        }
+    val context = LocalContext.current
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
+
+    DetailScaffold("Ajustes", "Salário, rendimento, credenciais e privacidade.", onBack = onBack) {
+        ErrorBanner(ui, vm)
         SectionCard(
-            "Salário", Icons.Filled.AccountBalanceWallet, index = 1,
+            "Salário", Icons.Filled.Work, index = 0,
             info = "Valor líquido que cai na conta e o dia em que costuma cair.\n" +
-                "Extras eu identifico sozinho no extrato: entradas que não são o salário nem transferências entre suas contas.",
+                "Uso para prever quanto você guarda no mês e para reconhecer o salário no extrato. Extras eu identifico sozinho.",
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     salary, { t -> salary = t; vm.setSalary(parseMoney(t), salaryDay.toIntOrNull()) },
-                    label = { Text("Salário líquido (R$)") }, singleLine = true,
+                    label = { Text("Líquido (R$)") }, singleLine = true, shape = FieldShape,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1.6f),
                 )
                 OutlinedTextField(
                     salaryDay, { t -> salaryDay = t.filter { it.isDigit() }.take(2); vm.setSalary(parseMoney(salary), salaryDay.toIntOrNull()) },
-                    label = { Text("Dia") }, singleLine = true,
+                    label = { Text("Dia") }, singleLine = true, shape = FieldShape,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
             }
+            if (ui.local.salary != null && ui.local.salaryDay != null) {
+                Spacer(Modifier.height(10.dp))
+                Pill("cai todo dia ${ui.local.salaryDay}", Positive, Positive.copy(alpha = 0.12f), leading = "🗓️")
+            }
         }
         SectionCard(
-            "CDI de reserva", Icons.Filled.Savings, index = 2,
+            "CDI de reserva", Icons.Filled.Percent, index = 1,
             info = "Uso o CDI do dia direto do Banco Central. Se ele não responder, uso este valor (% ao ano).",
         ) {
             OutlinedTextField(
                 cdi, { t -> cdi = t; t.replace(",", ".").toDoubleOrNull()?.let { vm.setCdiFallback(it) } },
-                singleLine = true, label = { Text("CDI anual %") },
+                singleLine = true, label = { Text("CDI anual %") }, shape = FieldShape,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
             )
+            ui.dashboard?.let { d ->
+                Spacer(Modifier.height(10.dp))
+                Pill(
+                    "Hoje: ${Fmt.pct(d.cdiAnnual / 100, 2)} a.a. · " + if (d.cdiFromBcb) "Banco Central" else "valor manual",
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        SectionCard("Trocar credenciais da Pluggy", Icons.Filled.Lock, index = 3) {
-            OutlinedTextField(clientId, { clientId = it }, label = { Text("Novo Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SectionCard(
+            "Credenciais da Pluggy", Icons.Filled.Lock, index = 2,
+            info = "Só preencha para trocar. As atuais continuam cifradas no aparelho e nunca aparecem aqui.",
+        ) {
+            OutlinedTextField(clientId, { clientId = it }, label = { Text("Novo Client ID") }, singleLine = true, shape = FieldShape, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
-                secret, { secret = it }, label = { Text("Novo Client Secret") }, singleLine = true,
+                secret, { secret = it }, label = { Text("Novo Client Secret") }, singleLine = true, shape = FieldShape,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
+            Spacer(Modifier.height(12.dp))
+            Button(
                 onClick = { vm.updateCredentials(clientId, secret); clientId = ""; secret = "" },
                 enabled = clientId.isNotBlank() && secret.isNotBlank(),
                 shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
             ) { Text("Validar e salvar") }
         }
         SectionCard(
-            "Privacidade", index = 4,
+            "Privacidade", Icons.Filled.Shield, index = 3,
             info = "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android.",
         ) {
-            Button(
+            Text(
+                "Tudo fica só neste aparelho. Apagar remove credenciais, metas e o histórico salvo.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
                 onClick = { confirmWipe = true },
-                colors = ButtonDefaults.buttonColors(containerColor = Negative),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Negative),
                 shape = RoundedCornerShape(50),
-            ) { Text("Apagar tudo deste aparelho") }
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Filled.DeleteOutline, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Apagar tudo deste aparelho")
+            }
         }
-        ErrorText(ui)
+        version?.let {
+            Text(
+                "Patrimônio Real v$it",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
     }
     if (confirmWipe) {
         AlertDialog(

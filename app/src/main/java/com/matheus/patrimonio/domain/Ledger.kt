@@ -40,6 +40,7 @@ enum class Category(val label: String, val type: CategoryType) {
     PIX_OUT("Pix e transferências", CategoryType.EXPENSE),
     BOLETOS("Boletos", CategoryType.EXPENSE),
     WITHDRAWAL("Saques", CategoryType.EXPENSE),
+    SERVICES("Serviços", CategoryType.EXPENSE),
     OTHER_EXPENSE("Outros gastos", CategoryType.EXPENSE),
 
     // Entradas
@@ -316,7 +317,7 @@ object Ledger {
             has(c, "bank slip", "boleto") -> Category.BOLETOS
             has(c, "cash") && !has(c, "cashback") -> Category.WITHDRAWAL
             has(c, "transfer", "pix", "ted", "doc") -> Category.PIX_OUT
-            has(c, "services") -> Category.BILLS
+            has(c, "services") -> Category.SERVICES
             has(c, "cashback") -> Category.REFUND
             else -> null
         }
@@ -364,16 +365,33 @@ object Ledger {
         return if (a in 1..b && b in 2..48) "$a/$b" else null
     }
 
-    /** Título legível para linhas da conta: tira códigos e deixa só o essencial. */
+    private val genericPrefix = Regex(
+        "(?i)^(transfer[eê]ncia\\s+(enviada|recebida)(\\s+pelo\\s+pix)?|pix\\s+(enviado|recebido)|" +
+            "pagamento\\s+(efetuado|de\\s+boleto(\\s+efetuado)?|recebido)|compra\\s+no\\s+d[eé]bito|" +
+            "d[eé]bito\\s+em\\s+conta|ted\\s+(enviada|recebida)|doc\\s+(enviado|recebido))\\s*[-:]?\\s*"
+    )
+    private val lowerWords = setOf("de", "da", "do", "das", "dos", "e", "em", "a", "o")
+
+    /**
+     * Título legível para linhas da conta. O banco manda coisas como
+     * "Transferência enviada pelo Pix|MTC LOCACOES E PE": fica só a contraparte ("Mtc Locacoes e Pe");
+     * o tipo do movimento aparece pela categoria.
+     */
     fun accountTitle(description: String, cat: Category): String {
-        val base = description.substringBefore(" · ").trim()
-            .replace(Regex("\\s+"), " ")
+        val base = description.substringBefore(" · ").trim().replace(Regex("\\s+"), " ")
         if (base.isBlank()) return cat.label
-        val clean = base.lowercase().split(" ").joinToString(" ") { w ->
-            if (w.length <= 2 && w != "de") w else w.replaceFirstChar { it.uppercase() }
-        }
-        return clean.take(48)
+        val parts = base.split("|").map { it.trim() }.filter { it.isNotBlank() }
+        var name = if (parts.size >= 2) parts.drop(1).joinToString(" ") else base
+        name = name.replace(genericPrefix, "").trim().trimStart('-', ':', '|').trim()
+        if (name.isBlank()) name = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: cat.label
+        return titleCase(name).take(48)
     }
+
+    fun titleCase(s: String): String =
+        s.lowercase().split(" ").filter { it.isNotBlank() }.let { ws ->
+            // Conectivos ficam minúsculos, menos no começo e no fim (o "A" de "S.A" cortado, por ex.)
+            ws.mapIndexed { i, w -> if (i in 1 until ws.lastIndex && w in lowerWords) w else w.replaceFirstChar { it.uppercase() } }
+        }.joinToString(" ")
 
     /** Maior gasto entre as linhas (positivo). */
     fun maxExpense(l: List<Entry>): Double = l.filter { it.category.type == CategoryType.EXPENSE }.maxOfOrNull { max(-it.amount, 0.0) } ?: 0.0
