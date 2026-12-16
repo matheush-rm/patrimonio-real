@@ -79,6 +79,7 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
                     onRefresh = { vm.refresh(force = true) },
                     onToggleHide = vm::toggleHide,
                     onDismissError = vm::dismissError,
+                    onNavigate = vm::go,
                 )
                 else -> HomeScreen(
                     ui = ui,

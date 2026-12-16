@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalAtm
 import androidx.compose.material.icons.filled.LocalTaxi
@@ -116,6 +117,7 @@ fun styleOf(cat: Category): CategoryStyle = when (cat) {
     Category.PIX_OUT -> CategoryStyle(Icons.Filled.NorthEast, c(0xFFC89BF2))
     Category.BOLETOS -> CategoryStyle(Icons.Filled.Receipt, c(0xFF8C7BA6))
     Category.WITHDRAWAL -> CategoryStyle(Icons.Filled.LocalAtm, c(0xFF6E8B3D))
+    Category.SERVICES -> CategoryStyle(Icons.Filled.Handyman, c(0xFF6C8EBF))
     Category.OTHER_EXPENSE -> CategoryStyle(Icons.Filled.MoreHoriz, c(0xFF9A93A3))
     Category.SALARY -> CategoryStyle(Icons.Filled.Work, c(0xFF0E9F5A))
     Category.TRANSFER_IN -> CategoryStyle(Icons.Filled.SouthWest, c(0xFF2BB3A3))
