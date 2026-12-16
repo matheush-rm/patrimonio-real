@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -126,7 +125,6 @@ fun HomeScreen(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 18.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (d != null) QuickAction(Icons.Filled.AutoAwesome, "Perguntar", seed = 5) { askOpen = true }
                 QuickAction(Icons.Filled.Flag, "Metas", seed = 1) { onNavigate(Screen.GOALS) }
                 QuickAction(Icons.Filled.AccountBalance, "Contas", seed = 2) { onNavigate(Screen.SOURCES) }
                 QuickAction(Icons.Filled.Refresh, "Atualizar", seed = 3) { onRefresh() }
@@ -141,7 +139,6 @@ fun HomeScreen(
                 EndOfMonthCard(d, hide, 3)
                 ProjectionCard(d, hide, 4) { onNavigate(Screen.SETTINGS) }
                 GoalsCard(d, hide, 5) { onNavigate(Screen.GOALS) }
-                AskAiCard(6) { askOpen = true }
                 Footnote(d)
             } else {
                 Column(Modifier.fillMaxWidth().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -154,10 +151,13 @@ fun HomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.navigationBarsPadding().height(28.dp))
+            Spacer(Modifier.navigationBarsPadding().height(96.dp))
+        }
+        if (d != null) {
+            AiFab(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 20.dp)) { askOpen = true }
         }
     }
-    if (askOpen && d != null) AskAiSheet(d, hide) { askOpen = false }
+    if (askOpen && d != null) AskAiSheet(d, ui.local.lastSync, hide) { askOpen = false }
 }
 
 // ---------------------------------------------------------------- Topo roxo

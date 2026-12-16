@@ -45,7 +45,7 @@ object SyncService {
             "pgto fatura" in d || "credit card payment" in cat ||
             (raw < 0 && ("pagamento" in d || "pgto" in d))
         if (isBillPayment) return null
-        return Tx(date.toString(), raw, desc, sourceId)
+        return Tx(date.toString(), raw, desc, sourceId, t.category.orEmpty())
     }
 
     private fun bankFlow(t: PTransaction, sourceId: String): Flow? {
@@ -58,7 +58,7 @@ object SyncService {
             else -> if (raw >= 0) 1.0 else -1.0
         }
         // A categoria da Pluggy ajuda a reconhecer transferências próprias e aplicações
-        return Flow(sourceId, date.toString(), sign * amount, listOfNotNull(t.description, t.category, t.operationType?.lowercase()).joinToString(" · "))
+        return Flow(sourceId, date.toString(), sign * amount, listOfNotNull(t.description, t.category, t.operationType?.lowercase()).joinToString(" · "), t.category.orEmpty())
     }
 
     private fun investmentFlow(t: PInvTx, sourceId: String): Flow? {

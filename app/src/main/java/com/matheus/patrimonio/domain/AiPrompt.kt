@@ -20,7 +20,7 @@ object AiPrompt {
         "Como fecho o mês?",
     )
 
-    fun build(d: Dashboard, question: String, round: Boolean = false): String {
+    fun build(d: Dashboard, question: String, round: Boolean = false, ins: Insights? = null): String {
         fun m(v: Double): String =
             if (!round) Fmt.money(v)
             else Fmt.money(((v / 100.0).roundToLong() * 100).toDouble()).removeSuffix(",00")
@@ -40,6 +40,14 @@ object AiPrompt {
             appendLine("- Rendimento de ${Fmt.monthYear(month).lowercase()}: ${m(d.monthYieldToDate)} até hoje, ${m(d.monthYieldEstimate)} previstos no mês")
             d.avgMonthlyGrowthRate?.let { appendLine("- Crescimento médio mensal da reserva: ${Fmt.signedPct(it)}" + (d.avgMonthlyIncrease?.let { v -> " (${sm(v)} por mês)" } ?: "")) }
             if (d.reserveHistory.size >= 2) appendLine("- Reserva no fim de cada mês: " + d.reserveHistory.joinToString(", ") { "${Fmt.month(it.month)} ${m(it.value)}" })
+            val parts = d.sources.filter { it.inReserve && it.source.kind != SourceKind.CREDIT_CARD && it.source.balance > 0.5 }
+                .sortedByDescending { it.source.balance }
+            if (parts.size > 1) {
+                appendLine("- Onde está a reserva:")
+                parts.take(10).forEach { v ->
+                    appendLine("  - ${v.source.institution} · ${v.source.name}: ${m(v.source.balance)}" + if (v.monthlyRate > 0) " (${Fmt.pct(v.monthlyRate)} a.m.)" else " (não rende)")
+                }
+            }
             appendLine()
 
             appendLine("## Cartão de crédito")
@@ -48,6 +56,7 @@ object AiPrompt {
             appendLine("- Fatura atual: ${m(d.cardBill)}; comprometido no total (com parcelas futuras): ${m(d.cardCommitted)}")
             if (d.spendHistory.size >= 2) appendLine("- Gasto por mês: " + d.spendHistory.joinToString(", ") { "${Fmt.month(it.month)} ${m(it.value)}" })
             appendLine()
+            ins?.let { i -> appendInsights(i, d, ::m) }
 
             appendLine("## Este mês")
             if (s.salaryConfigured) {
@@ -91,6 +100,53 @@ object AiPrompt {
 
             appendLine("## Minha pergunta")
             append(question.trim().ifBlank { "Faça uma análise geral da minha situação financeira e diga o que posso melhorar." })
+        }
+    }
+
+    private fun StringBuilder.appendInsights(i: Insights, d: Dashboard, m: (Double) -> String) {
+        val avgLabel = if (i.pastMonths > 0) "média de ${i.pastMonths} ${if (i.pastMonths == 1) "mês" else "meses"}" else null
+        fun cats(title: String, list: List<CategorySpend>) {
+            if (list.isEmpty()) return
+            appendLine("## $title (este mês até hoje" + (avgLabel?.let { " vs $it" } ?: "") + ")")
+            list.take(15).forEach { c ->
+                val vs = if (avgLabel != null) {
+                    val diff = if (c.avgMonthly > 0.5) " (${Fmt.signedPct(c.thisMonth / c.avgMonthly - 1).substringBefore(",")}%)" else " (novo)"
+                    " vs ${m(c.avgMonthly)}" + if (c.thisMonth > 0.5) diff else ""
+                } else ""
+                appendLine("- ${c.name}: ${m(c.thisMonth)}$vs")
+            }
+            appendLine()
+        }
+        cats("Cartão por categoria", i.cardByCategory)
+        cats("Saídas da conta por tipo", i.accountByCategory)
+        if (i.topMerchants.isNotEmpty()) {
+            appendLine("## Onde mais gastei no cartão este mês")
+            i.topMerchants.forEach { (n, v) -> appendLine("- $n: ${m(v)}") }
+            appendLine()
+        }
+        if (i.biggestPurchases.isNotEmpty()) {
+            appendLine("## Maiores compras do mês")
+            i.biggestPurchases.forEach { b -> appendLine("- ${Fmt.shortDate(b.date.toString())} ${b.name} (${b.category}): ${m(b.amount)}") }
+            appendLine()
+        }
+        if (i.recurring.isNotEmpty()) {
+            appendLine("## Gastos recorrentes no cartão (assinaturas, mensalidades)")
+            i.recurring.forEach { r -> appendLine("- ${r.name}: ~${m(r.avgAmount)}/mês (apareceu em ${r.months} meses)") }
+            appendLine("- Total recorrente: ~${m(i.recurring.sumOf { it.avgAmount })}/mês")
+            appendLine()
+        }
+        appendLine("## Ritmo de gastos (cartão + conta)")
+        appendLine("- Este mês: ${m(i.dailyPaceNow)} por dia" + (i.dailyPaceAvg?.let { "; nos meses anteriores: ${m(it)} por dia" } ?: ""))
+        i.weekendShare?.let { appendLine("- Fim de semana responde por ${Fmt.pct(it, 0)} do gasto no cartão (sáb+dom são ~29% dos dias)") }
+        if (d.futureInstallments > 0.5) appendLine("- Parcelas futuras já compradas: ${m(d.futureInstallments)}")
+        appendLine()
+        if (i.monthFlows.size >= 2) {
+            appendLine("## Mês a mês (entradas na conta / saídas da conta / cartão)")
+            i.monthFlows.forEach { f ->
+                appendLine("- ${Fmt.monthYear(f.month)}" + (if (f.month == YearMonth.from(d.today)) " (até hoje)" else "") +
+                    ": ${m(f.income)} / ${m(f.accountOut)} / ${m(f.card)}")
+            }
+            appendLine()
         }
     }
 }

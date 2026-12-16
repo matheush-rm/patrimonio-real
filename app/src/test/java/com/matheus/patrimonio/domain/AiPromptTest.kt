@@ -39,3 +39,43 @@ class AiPromptTest {
         assertTrue(t.contains("1.200") && !t.contains("1.234,56"))
     }
 }
+
+class InsightsTest {
+    private val today = LocalDate.of(2026, 12, 15)
+    private val sync = SyncData(
+        fetchedAt = "2026-12-15T12:00:00Z",
+        windowStart = "2026-09-01",
+        sources = listOf(Source("acc", "it", "Nubank", "Conta", SourceKind.CHECKING, 1_000.0)),
+        cardTxs = listOf(
+            Tx("2026-09-03", 39.90, "Netflix.com", category = "Video streaming"),
+            Tx("2026-10-03", 39.90, "Netflix.com", category = "Video streaming"),
+            Tx("2026-11-03", 39.90, "Netflix.com", category = "Video streaming"),
+            Tx("2026-12-03", 39.90, "Netflix.com", category = "Video streaming"),
+            Tx("2026-12-05", 300.0, "IFD*Restaurante Bom", category = "Food delivery"),
+            Tx("2026-11-05", 100.0, "IFD*Restaurante Bom", category = "Food delivery"),
+            Tx("2026-12-06", 1_000.0, "Loja X Parcela 1/3", category = "Electronics"),
+        ),
+        flows = listOf(Flow("acc", "2026-12-10", -200.0, "Pix enviado · Transfer - PIX", "Transfer - PIX")),
+    )
+    private val i = InsightsCalc.compute(sync, today)
+
+    @Test fun groupsByCategoryInPortuguese() {
+        val delivery = i.cardByCategory.first { it.name == "Delivery" }
+        assertTrue(delivery.thisMonth == 300.0)
+        assertTrue(i.accountByCategory.any { it.name == "Pix enviados" && it.thisMonth == 200.0 })
+    }
+
+    @Test fun findsRecurringAndCleansNames() {
+        assertTrue(i.recurring.any { it.name == "Netflix.com" && it.months == 4 })
+        assertTrue(i.biggestPurchases.first().name == "Loja X")
+        assertTrue(i.topMerchants.any { it.first == "Restaurante Bom" })
+    }
+
+    @Test fun promptHasBreakdown() {
+        val d = FinanceCalculator.compute(sync, LocalState(), today)
+        val t = AiPrompt.build(d, "x", ins = i)
+        assertTrue(t.contains("Cartão por categoria"))
+        assertTrue(t.contains("Streaming de vídeo"))
+        assertTrue(t.contains("recorrentes"))
+    }
+}

@@ -52,41 +52,92 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.AiPrompt
 import com.matheus.patrimonio.domain.Dashboard
+import com.matheus.patrimonio.domain.InsightsCalc
+import com.matheus.patrimonio.domain.SyncData
+import com.matheus.patrimonio.ui.components.LocalBoil
+import com.matheus.patrimonio.ui.components.roughPath
+import com.matheus.patrimonio.ui.components.scribbleStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.matheus.patrimonio.ui.components.BubbleIcon
-import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.InfoSheet
 import com.matheus.patrimonio.ui.components.Pill
-import com.matheus.patrimonio.ui.components.enterAnim
 import com.matheus.patrimonio.ui.theme.NuPurple
 import com.matheus.patrimonio.ui.theme.NuPurpleDeep
 import kotlinx.coroutines.delay
 
-/** Card de convite na tela inicial. */
+/** Botão flutuante: entra com mola, mostra o rótulo por alguns segundos e encolhe para o ícone. */
 @Composable
-fun AskAiCard(index: Int, onClick: () -> Unit) {
+fun AiFab(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val boil = LocalBoil.current
+    val enter = remember { Animatable(0f) }
+    var expanded by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(500)
+        enter.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
+        delay(3500)
+        expanded = false
+    }
+    val t = rememberInfiniteTransition(label = "fab")
+    val bob by t.animateFloat(-3f, 3f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
+    val shape = RoundedCornerShape(50)
     Box(
-        Modifier.enterAnim(index).fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.horizontalGradient(listOf(NuPurple, NuPurpleDeep)))
+        modifier
+            .graphicsLayer {
+                scaleX = enter.value; scaleY = enter.value
+                translationY = bob * density
+            }
+            .shadow(12.dp, shape)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(NuPurple, NuPurpleDeep)))
             .clickable(onClick = onClick)
+            .drawWithContent {
+                drawContent()
+                val f = boil.value
+                val inset = 3.dp.toPx()
+                val r = Rect(inset, inset, size.width - inset, size.height - inset)
+                // contorno rabiscado em pílula: semicírculos nas pontas
+                val rad = r.height / 2
+                val pts = buildList {
+                    val steps = 8
+                    for (k in 0..steps) { val a = -PI / 2 + PI * k / steps; add(Offset(r.right - rad + cos(a).toFloat() * rad, r.center.y + sin(a).toFloat() * rad)) }
+                    for (k in 0..steps) { val a = PI / 2 + PI * k / steps; add(Offset(r.left + rad + cos(a).toFloat() * rad, r.center.y + sin(a).toFloat() * rad)) }
+                }
+                scribbleStroke(roughPath(pts, f, 1.3f, 61, step = 12f, closed = true), Color.White.copy(alpha = 0.5f), 1.6.dp.toPx())
+            }
+            .animateContentSize(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow))
+            .height(60.dp)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        HeaderDoodles(Modifier.matchParentSize())
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            BubbleIcon(Icons.Filled.AutoAwesome, seed = 77, size = 48.dp, tint = Color.White, bg = Color.White.copy(alpha = 0.16f))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Perguntar à IA", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                Text(
-                    "Leve seus números para o ChatGPT, Gemini, Claude…",
-                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f),
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.AutoAwesome, "Perguntar à IA", tint = Color.White, modifier = Modifier.size(24.dp))
+            if (expanded) {
+                Spacer(Modifier.width(10.dp))
+                Text("Perguntar à IA", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-fun AskAiSheet(d: Dashboard, hide: Boolean, onDismiss: () -> Unit) {
+fun AskAiSheet(d: Dashboard, sync: SyncData?, hide: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var question by remember { mutableStateOf("") }
@@ -95,7 +146,8 @@ fun AskAiSheet(d: Dashboard, hide: Boolean, onDismiss: () -> Unit) {
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
 
-    fun text() = AiPrompt.build(d, question, round)
+    val insights = remember(sync, d.today) { sync?.let { runCatching { InsightsCalc.compute(it, d.today) }.getOrNull() } }
+    fun text() = AiPrompt.build(d, question, round, insights)
 
     InfoSheet("Perguntar à IA", onDismiss) {
         Text(

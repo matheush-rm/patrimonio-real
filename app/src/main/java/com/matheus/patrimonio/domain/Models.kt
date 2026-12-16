@@ -91,11 +91,11 @@ data class CardInfo(
 
 /** Gasto líquido no cartão: positivo = compra, negativo = estorno. Pagamentos de fatura ficam de fora. */
 @Serializable
-data class Tx(val date: String, val amount: Double, val description: String = "", val sourceId: String = "")
+data class Tx(val date: String, val amount: Double, val description: String = "", val sourceId: String = "", val category: String = "")
 
 /** Movimentação de uma conta/investimento: positivo = entrou dinheiro nela. */
 @Serializable
-data class Flow(val sourceId: String, val date: String, val amount: Double, val description: String = "")
+data class Flow(val sourceId: String, val date: String, val amount: Double, val description: String = "", val category: String = "")
 
 @Serializable
 data class ItemInfo(
