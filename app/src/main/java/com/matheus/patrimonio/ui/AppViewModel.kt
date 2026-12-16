@@ -28,7 +28,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-enum class Screen { HOME, GOALS, SOURCES, SETTINGS }
+/** HOME e FINANCE são as abas do menu flutuante; as outras abrem por cima e voltam para a aba de onde vieram. */
+enum class Screen(val isTab: Boolean = false) { HOME(true), FINANCE(true), GOALS, SOURCES, SETTINGS }
 
 data class UiState(
     val loading: Boolean = true,
@@ -39,6 +40,8 @@ data class UiState(
     val syncStep: String? = null,
     val error: String? = null,
     val screen: Screen = Screen.HOME,
+    /** Última aba aberta, para onde as telas de detalhe voltam. */
+    val tab: Screen = Screen.HOME,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -62,7 +65,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { store.saveState(next) }
     }
 
-    fun go(screen: Screen) = _ui.update { it.copy(screen = screen) }
+    fun go(screen: Screen) = _ui.update { it.copy(screen = screen, tab = if (screen.isTab) screen else it.tab) }
+
+    /** Voltar: detalhe → aba de origem; Finanças → Patrimônio. */
+    fun back() = _ui.update {
+        when {
+            !it.screen.isTab -> it.copy(screen = it.tab)
+            it.screen != Screen.HOME -> it.copy(screen = Screen.HOME, tab = Screen.HOME)
+            else -> it
+        }
+    }
     fun dismissError() = _ui.update { it.copy(error = null) }
 
     fun saveSetup(clientId: String, clientSecret: String, drafts: List<ItemDraft>) {

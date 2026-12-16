@@ -1,0 +1,691 @@
+package com.matheus.patrimonio.ui.screens
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DonutLarge
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.matheus.patrimonio.domain.Category
+import com.matheus.patrimonio.domain.CategoryTotal
+import com.matheus.patrimonio.domain.CategoryType
+import com.matheus.patrimonio.domain.Entry
+import com.matheus.patrimonio.domain.EntryOrigin
+import com.matheus.patrimonio.domain.FinanceView
+import com.matheus.patrimonio.domain.Insights
+import com.matheus.patrimonio.domain.Ledger
+import com.matheus.patrimonio.domain.MonthSummary
+import com.matheus.patrimonio.ui.UiState
+import com.matheus.patrimonio.ui.components.AnimatedAmount
+import com.matheus.patrimonio.ui.components.CategoryIcon
+import com.matheus.patrimonio.ui.components.DOCK_SPACE
+import com.matheus.patrimonio.ui.components.DualBars
+import com.matheus.patrimonio.ui.components.Fmt
+import com.matheus.patrimonio.ui.components.HeaderDoodles
+import com.matheus.patrimonio.ui.components.HeaderStat
+import com.matheus.patrimonio.ui.components.InfoSheet
+import com.matheus.patrimonio.ui.components.LegendRow
+import com.matheus.patrimonio.ui.components.LineChart
+import com.matheus.patrimonio.ui.components.Pill
+import com.matheus.patrimonio.ui.components.ScribbleDonut
+import com.matheus.patrimonio.ui.components.ScribbleLoader
+import com.matheus.patrimonio.ui.components.ScribbleProgress
+import com.matheus.patrimonio.ui.components.ScribbleUnderline
+import com.matheus.patrimonio.ui.components.SectionCard
+import com.matheus.patrimonio.ui.components.SegmentedTabs
+import com.matheus.patrimonio.ui.components.StackBar
+import com.matheus.patrimonio.ui.components.StatTile
+import com.matheus.patrimonio.ui.components.TileRow
+import com.matheus.patrimonio.ui.components.styleOf
+import com.matheus.patrimonio.ui.theme.Coral
+import com.matheus.patrimonio.ui.theme.MoneyBig
+import com.matheus.patrimonio.ui.theme.Negative
+import com.matheus.patrimonio.ui.theme.NuPurple
+import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.Positive
+import com.matheus.patrimonio.ui.theme.Warning
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+
+/** Filtros do extrato. A categoria vem de um toque em "Para onde vai" / "De onde vem". */
+private enum class Kind(val label: String) { ALL("Tudo"), IN("Entradas"), OUT("Saídas") }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FinanceScreen(
+    ui: UiState,
+    view: FinanceView?,
+    summary: MonthSummary?,
+    insights: Insights?,
+    onMonth: (YearMonth) -> Unit,
+    onRefresh: () -> Unit,
+    onToggleHide: () -> Unit,
+    onDismissError: () -> Unit,
+) {
+    val hide = ui.local.hideValues
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var statementY by remember { mutableIntStateOf(0) }
+    var catFilter by remember { mutableStateOf<Category?>(null) }
+    var detail by remember { mutableStateOf<Entry?>(null) }
+
+    fun pick(c: Category) {
+        catFilter = c
+        scope.launch { scroll.animateScrollTo(statementY) }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = ui.syncing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            FinanceHeader(ui, view, summary, hide, onMonth, onToggleHide, onRefresh)
+            ui.error?.let { err -> Banner(err, Negative, onDismissError) }
+            if (view != null && summary != null) {
+                Spacer(Modifier.height(10.dp))
+                // Ao trocar de mês os cartões entram de novo (e os gráficos se redesenham), como na primeira abertura
+                key(summary.month) {
+                    Column {
+                        WhereItGoesCard(summary, hide, 0, ::pick)
+                        PaceCard(summary, hide, 1)
+                        WhereItComesCard(summary, hide, 2, ::pick)
+                        InOutCard(view, summary, hide, 3)
+                        if (summary.biggestExpenses.isNotEmpty()) BiggestCard(summary, hide, 4) { detail = it }
+                        insights?.recurring?.takeIf { it.isNotEmpty() }?.let { RecurringCard(it, hide, 5) }
+                    }
+                }
+                Box(Modifier.onGloballyPositioned { statementY = it.positionInParent().y.toInt() }) {
+                    StatementCard(view, summary.month, hide, catFilter, { catFilter = it }, 6) { detail = it }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (ui.syncing) {
+                        ScribbleLoader(MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(12.dp))
+                        Text(ui.syncStep ?: "Buscando seus dados…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("Puxe para baixo para buscar seus dados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.navigationBarsPadding().height(DOCK_SPACE))
+        }
+    }
+    detail?.let { e -> EntrySheet(e, hide) { detail = null } }
+}
+
+private fun signColor(v: Double) = if (v >= 0) Positive else Negative
+
+// ---------------------------------------------------------------- Topo roxo
+
+@Composable
+private fun FinanceHeader(
+    ui: UiState,
+    view: FinanceView?,
+    s: MonthSummary?,
+    hide: Boolean,
+    onMonth: (YearMonth) -> Unit,
+    onToggleHide: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+            .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
+    ) {
+        HeaderDoodles(Modifier.matchParentSize())
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 22.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) { Text("M", color = Color.White, style = MaterialTheme.typography.titleMedium) }
+                Spacer(Modifier.width(12.dp))
+                Text("Suas finanças", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = onToggleHide) {
+                    Icon(if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Ocultar valores", tint = Color.White)
+                }
+                IconButton(onClick = onRefresh, enabled = !ui.syncing) {
+                    val t = rememberInfiniteTransition(label = "spin")
+                    val a by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
+                    Icon(Icons.Filled.Refresh, "Atualizar", tint = Color.White, modifier = Modifier.rotate(if (ui.syncing) a else 0f))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+
+            // Seletor de mês: ‹ Dezembro de 2026 ›
+            val months = view?.months.orEmpty()
+            val idx = s?.let { months.indexOf(it.month) } ?: -1
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { if (idx > 0) onMonth(months[idx - 1]) }, enabled = idx > 0, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mês anterior", tint = Color.White.copy(alpha = if (idx > 0) 1f else 0.3f))
+                }
+                Text(
+                    s?.let { Fmt.monthYear(it.month) } ?: "—",
+                    color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                IconButton(onClick = { if (idx in 0 until months.lastIndex) onMonth(months[idx + 1]) }, enabled = idx in 0 until months.lastIndex, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Próximo mês", tint = Color.White.copy(alpha = if (idx in 0 until months.lastIndex) 1f else 0.3f))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Sobrou no mês", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge)
+            if (s != null) {
+                AnimatedAmount(s.net, { Fmt.signed(it, hide) }, MoneyBig, Color.White)
+            } else {
+                Text("—", color = Color.White, style = MoneyBig)
+            }
+            ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 120.dp, seed = 8)
+            if (s != null) {
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeaderStat("💰", "Entrou", Fmt.money(s.income, hide))
+                    HeaderStat("💸", "Saiu", Fmt.money(s.expense, hide))
+                }
+                Spacer(Modifier.height(12.dp))
+                val status = buildString {
+                    append("${s.entryCount} movimentações")
+                    if (s.isCurrent) append(" · dia ${s.daysElapsed} de ${s.month.lengthOfMonth()}")
+                    s.savingsRate?.let { append(" · guardou ${Fmt.pct(it, 0)} da renda") }
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (s.net >= 0) Positive else Warning))
+                    Spacer(Modifier.width(8.dp))
+                    Text(status, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Para onde vai
+
+@Composable
+private fun WhereItGoesCard(s: MonthSummary, hide: Boolean, index: Int, onPick: (Category) -> Unit) {
+    val cats = s.expenseByCategory.filter { it.total > 0.5 }
+    SectionCard(
+        "Para onde vai", Icons.Filled.DonutLarge, index = index,
+        info = "Saídas do mês por categoria, somando cartão e conta.\n" +
+            "• Estornos abatem o gasto da própria categoria.\n" +
+            "• Pagamento de fatura e transferências entre suas contas não entram (as compras já foram contadas uma a uma).\n" +
+            "• Toque numa fatia para ver o valor; toque numa linha para abrir o extrato dela.",
+    ) {
+        if (cats.isEmpty()) {
+            Text("Nenhuma saída neste mês ainda 🎉", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@SectionCard
+        }
+        // Rosca: 6 maiores + "Outras"
+        val top = cats.take(6)
+        val rest = cats.drop(6).sumOf { it.total }
+        val values = top.map { it.total } + listOfNotNull(rest.takeIf { it > 0.5 })
+        val colors = top.map { styleOf(it.category).color } + listOfNotNull(MaterialTheme.colorScheme.outline.takeIf { rest > 0.5 })
+        var sel by remember { mutableStateOf<Int?>(null) }
+        val selLabel = sel?.let { i -> top.getOrNull(i)?.category?.label ?: "Outras" }
+        val selValue = sel?.let { i -> values.getOrNull(i) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ScribbleDonut(
+                values = values,
+                colors = colors,
+                centerTitle = selLabel ?: "Total de saídas",
+                centerValue = if (selValue != null) {
+                    Fmt.money(selValue, hide) + " · " + Fmt.pct(selValue / s.expense.coerceAtLeast(0.01), 0)
+                } else Fmt.money(s.expense, hide),
+                selected = sel,
+                onSelect = { sel = it },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        var all by remember { mutableStateOf(false) }
+        val shown = if (all) cats else cats.take(6)
+        val max = cats.maxOf { it.total }.coerceAtLeast(0.01)
+        Column(Modifier.animateContentSize()) {
+            shown.forEachIndexed { i, c -> CategoryRow(c, s, max, hide, i) { onPick(c.category) } }
+        }
+        if (cats.size > 6) {
+            TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas as ${cats.size} categorias") }
+        }
+    }
+}
+
+@Composable
+private fun CategoryRow(c: CategoryTotal, s: MonthSummary, max: Double, hide: Boolean, i: Int, onClick: () -> Unit) {
+    val st = styleOf(c.category)
+    val base = if (c.category.type == CategoryType.INCOME) s.income else s.expense
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryIcon(c.category, 38.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(c.category.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(Fmt.money(c.total, hide), style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.height(5.dp))
+            ScribbleProgress((c.total / max).toFloat(), color = st.color, height = 10.dp, seed = 600 + i)
+            Spacer(Modifier.height(3.dp))
+            val share = if (base > 0.5) Fmt.pct(c.total / base, 0) else "—"
+            val vs = when {
+                s.pastMonths == 0 -> ""
+                c.avgMonthly <= 0.5 -> " · novo este mês"
+                else -> {
+                    // Mês em andamento: compara com a média proporcional aos dias já vividos
+                    val ref = if (s.isCurrent) c.avgMonthly * s.daysElapsed / s.month.lengthOfMonth() else c.avgMonthly
+                    val diff = c.total / ref.coerceAtLeast(0.01) - 1
+                    " · média ${Fmt.money(c.avgMonthly, hide)}" + if (abs(diff) >= 0.15 && ref > 20) (if (diff > 0) " 🔺" else " 🔻") else ""
+                }
+            }
+            Text("$share$vs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Ritmo
+
+@Composable
+private fun PaceCard(s: MonthSummary, hide: Boolean, index: Int) {
+    SectionCard(
+        "Ritmo de gastos", Icons.Filled.Speed, index = index,
+        info = "Quanto já saiu, somando dia a dia.\n" +
+            "A linha tracejada é como os meses anteriores costumam acumular até o mesmo dia — dá para ver se você está acima ou abaixo do seu normal.",
+    ) {
+        val cum = s.cumulative
+        val avg = s.avgCumulative
+        if (avg != null && cum.isNotEmpty()) {
+            val ref = avg[(cum.size - 1).coerceAtMost(avg.lastIndex)]
+            val diff = cum.last() - ref
+            val up = diff > 0
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill(
+                    "${Fmt.money(abs(diff), hide)} ${if (up) "acima" else "abaixo"} do normal" + if (s.isCurrent) " para o dia ${s.daysElapsed}" else "",
+                    if (up) Negative else Positive,
+                    (if (up) Negative else Positive).copy(alpha = 0.12f),
+                    leading = if (up) "🔥" else "👍",
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (cum.size >= 2) {
+            val n = cum.size
+            LineChart(
+                values = cum,
+                labels = List(n) { i -> if (i == 0 || (i + 1) % 5 == 0 || i == n - 1) "${i + 1}" else "" },
+                secondary = avg?.take(n),
+                color = Coral,
+                format = { Fmt.money(it, hide) },
+                tipTitles = List(n) { "dia ${it + 1}" },
+                secondaryLabel = "na média",
+            )
+        } else {
+            Text("O gráfico aparece a partir do 2º dia do mês.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(10.dp))
+        TileRow {
+            StatTile("Por dia", Fmt.money(s.dailyAvg, hide), accent = Coral)
+            if (s.isCurrent) {
+                StatTile(
+                    "Fecha o mês em", "~" + Fmt.money(s.dailyAvg * s.month.lengthOfMonth(), hide),
+                    info = "Se o ritmo de gasto por dia continuar igual até o fim do mês.",
+                )
+            } else {
+                StatTile("Média mensal", s.avgExpense?.let { Fmt.money(it, hide) } ?: "—")
+            }
+        }
+        TileRow {
+            StatTile("No cartão", Fmt.money(s.cardExpense, hide), accent = MaterialTheme.colorScheme.primary)
+            StatTile("Na conta", Fmt.money(s.accountExpense, hide), accent = Warning, info = "Pix, boletos, débitos e saques. Sem pagamento de fatura nem transferências entre suas contas.")
+        }
+    }
+}
+
+// ---------------------------------------------------------------- De onde vem
+
+@Composable
+private fun WhereItComesCard(s: MonthSummary, hide: Boolean, index: Int, onPick: (Category) -> Unit) {
+    val cats = s.incomeByCategory.filter { it.total > 0.5 }
+    SectionCard(
+        "De onde vem", Icons.Filled.AccountBalanceWallet, index = index,
+        info = "Entradas do mês por tipo. O salário é reconhecido pelo valor e dia informados em Ajustes (ou pela categoria do banco).\n" +
+            "Transferências entre suas contas e resgates de caixinhas não contam como entrada.",
+    ) {
+        if (cats.isEmpty()) {
+            Text("Nenhuma entrada neste mês ainda.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@SectionCard
+        }
+        StackBar(cats.map { it.total to styleOf(it.category).color }, s.income, seed = 700)
+        Spacer(Modifier.height(10.dp))
+        val max = cats.maxOf { it.total }.coerceAtLeast(0.01)
+        cats.forEachIndexed { i, c -> CategoryRow(c, s, max, hide, 20 + i) { onPick(c.category) } }
+        s.avgIncome?.let { avg ->
+            Spacer(Modifier.height(6.dp))
+            LegendRow(MaterialTheme.colorScheme.onSurface, "Média de entradas", Fmt.money(avg, hide))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Entradas x saídas por mês
+
+@Composable
+private fun InOutCard(view: FinanceView, s: MonthSummary, hide: Boolean, index: Int) {
+    val hist = view.history.filter { it.income > 0.5 || it.expense > 0.5 }.takeLast(7)
+    if (hist.isEmpty()) return
+    SectionCard(
+        "Entradas x saídas", Icons.Filled.BarChart, index = index,
+        info = "Verde é o que entrou, coral o que saiu, mês a mês. O mês atual fica hachurado porque ainda não acabou.\nToque numa barra para ver quanto sobrou.",
+    ) {
+        DualBars(
+            incomes = hist.map { it.income },
+            expenses = hist.map { it.expense },
+            labels = hist.map { Fmt.month(it.month) },
+            partialLast = hist.last().partial,
+            format = { Fmt.money(it, hide) },
+            signed = { Fmt.signed(it, hide) },
+            tipTitles = hist.map { Fmt.monthYear(it.month) + if (it.partial) " (até hoje)" else "" },
+        )
+        Spacer(Modifier.height(10.dp))
+        val past = hist.filter { !it.partial }
+        TileRow {
+            StatTile(
+                "Sobra média", past.takeIf { it.isNotEmpty() }?.let { p -> Fmt.signed(p.map { it.net }.average(), hide) } ?: "—",
+                past.takeIf { it.isNotEmpty() }?.let { p -> signColor(p.map { it.net }.average()) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                accent = Positive,
+            )
+            val best = past.maxByOrNull { it.net }
+            StatTile("Melhor mês", best?.let { "${Fmt.month(it.month)} ${Fmt.signed(it.net, hide)}" } ?: "—", accent = Coral)
+        }
+        if (s.savingsRate != null) {
+            Spacer(Modifier.height(4.dp))
+            LegendRow(signColor(s.net), "Guardou em ${Fmt.month(s.month).lowercase()}", Fmt.pct(s.savingsRate!!, 0) + " da renda")
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Maiores gastos
+
+@Composable
+private fun BiggestCard(s: MonthSummary, hide: Boolean, index: Int, onOpen: (Entry) -> Unit) {
+    SectionCard("Maiores gastos", Icons.Filled.LocalFireDepartment, index = index) {
+        s.biggestExpenses.forEach { e -> EntryRow(e, hide, showDate = true) { onOpen(e) } }
+    }
+}
+
+// ---------------------------------------------------------------- Recorrentes
+
+@Composable
+private fun RecurringCard(list: List<com.matheus.patrimonio.domain.Recurring>, hide: Boolean, index: Int) {
+    SectionCard(
+        "Assinaturas e recorrentes", Icons.Filled.Repeat, index = index,
+        info = "Compras no cartão no mesmo lugar em 3 meses ou mais, com valor parecido: assinaturas, mensalidades, planos.",
+    ) {
+        Pill("~${Fmt.money(list.sumOf { it.avgAmount }, hide)} por mês", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = "🔁")
+        Spacer(Modifier.height(8.dp))
+        list.forEach { r ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                CategoryIcon(Category.SUBSCRIPTIONS, 34.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("em ${r.months} meses", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(Fmt.money(r.avgAmount, hide), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Extrato
+
+private val dayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Fmt.BR)
+
+private fun dayLabel(d: LocalDate, today: LocalDate): String = when (d) {
+    today -> "Hoje"
+    today.minusDays(1) -> "Ontem"
+    else -> d.format(dayFmt).replace(".", "").replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+private fun StatementCard(
+    view: FinanceView,
+    month: YearMonth,
+    hide: Boolean,
+    catFilter: Category?,
+    onCatFilter: (Category?) -> Unit,
+    index: Int,
+    onOpen: (Entry) -> Unit,
+) {
+    var kind by remember { mutableStateOf(Kind.ALL) }
+    var query by remember { mutableStateOf("") }
+    var showNeutral by remember { mutableStateOf(false) }
+    var limit by remember(month, kind, query, catFilter, showNeutral) { mutableIntStateOf(40) }
+    LaunchedEffect(catFilter) {
+        catFilter?.let { kind = if (it.type == CategoryType.INCOME) Kind.IN else Kind.ALL }
+    }
+
+    val q = query.trim().lowercase()
+    // Com busca, procura em todos os meses; sem busca, só no mês escolhido
+    val filtered = view.entries.filter { e ->
+        (q.isNotEmpty() || YearMonth.from(e.date) == month) &&
+            (showNeutral || e.counts || catFilter == e.category) &&
+            (catFilter == null || e.category == catFilter) &&
+            when (kind) { Kind.ALL -> true; Kind.IN -> e.amount > 0; Kind.OUT -> e.amount < 0 } &&
+            (q.isEmpty() || q in e.title.lowercase() || q in e.rawDescription.lowercase() || q in e.category.label.lowercase())
+    }
+
+    SectionCard(
+        "Extrato", Icons.Filled.Receipt, index = index,
+        info = "Todas as entradas e saídas: compras do cartão e movimentações das contas, já com categoria.\n" +
+            "• A busca procura em todos os meses.\n" +
+            "• Pagamentos de fatura e transferências entre suas contas ficam escondidos; ligue \"Entre contas\" para ver.",
+    ) {
+        SegmentedTabs(Kind.entries, kind, { it.label }) { kind = it }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            query, { query = it },
+            placeholder = { Text("Buscar no extrato") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Limpar") } },
+            singleLine = true,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            catFilter?.let { c ->
+                val st = styleOf(c)
+                Pill(
+                    c.label + "  ✕", st.color, st.color.copy(alpha = 0.14f),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onCatFilter(null) },
+                )
+            }
+            Pill(
+                "Entre contas", if (showNeutral) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (showNeutral) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { showNeutral = !showNeutral },
+                leading = "🔄",
+            )
+            val inSum = filtered.filter { it.amount > 0 && it.counts }.sumOf { it.amount }
+            val outSum = filtered.filter { it.amount < 0 && it.counts }.sumOf { -it.amount }
+            Pill("${filtered.size} itens", MaterialTheme.colorScheme.onSurfaceVariant)
+            if (inSum > 0.5) Pill("+" + Fmt.money(inSum, hide), Positive, Positive.copy(alpha = 0.12f))
+            if (outSum > 0.5) Pill("−" + Fmt.money(outSum, hide), Negative, Negative.copy(alpha = 0.12f))
+        }
+        Spacer(Modifier.height(6.dp))
+
+        if (filtered.isEmpty()) {
+            Text(
+                if (q.isNotEmpty()) "Nada encontrado para \"$query\"." else "Nenhuma movimentação com esses filtros.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+            return@SectionCard
+        }
+
+        Column(Modifier.animateContentSize()) {
+            filtered.take(limit).groupBy { it.date }.forEach { (day, list) ->
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        dayLabel(day, view.today) + if (q.isNotEmpty() && YearMonth.from(day) != YearMonth.from(view.today)) " ${day.year}" else "",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                    )
+                    val net = list.filter { it.counts }.sumOf { it.amount }
+                    if (abs(net) > 0.005) Text(Fmt.signed(net, hide), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                list.forEach { e -> EntryRow(e, hide) { onOpen(e) } }
+            }
+        }
+        if (filtered.size > limit) {
+            TextButton(onClick = { limit += 60 }, modifier = Modifier.fillMaxWidth()) {
+                Text("Ver mais (${filtered.size - limit} restantes)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(e: Entry, hide: Boolean, showDate: Boolean = false, onClick: () -> Unit) {
+    val neutral = !e.counts
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryIcon(e.category, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (neutral) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+            val sub = buildList {
+                if (showDate) add(Fmt.shortDate(e.date.toString()))
+                add(e.category.label)
+                add(if (e.origin == EntryOrigin.CARD) "${e.institution} cartão" else e.institution)
+                e.installment?.let { add("parcela $it") }
+            }.filter { it.isNotBlank() }.joinToString(" · ")
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            Fmt.signed(e.amount, hide),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = when {
+                neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+                e.amount > 0 -> Positive
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+        )
+    }
+}
+
+@Composable
+private fun EntrySheet(e: Entry, hide: Boolean, onDismiss: () -> Unit) {
+    InfoSheet(e.title, onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CategoryIcon(e.category, 52.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(
+                    Fmt.signed(e.amount, hide), style = MaterialTheme.typography.headlineMedium,
+                    color = if (!e.counts) MaterialTheme.colorScheme.onSurfaceVariant else if (e.amount > 0) Positive else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(e.category.label, style = MaterialTheme.typography.labelLarge, color = styleOf(e.category).color)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        val dim = MaterialTheme.colorScheme.outline
+        LegendRow(dim, "Data", e.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+        LegendRow(dim, "Onde", if (e.origin == EntryOrigin.CARD) "Cartão ${e.institution} · ${e.sourceName}" else "${e.institution} · ${e.sourceName}")
+        e.installment?.let { LegendRow(dim, "Parcela", it) }
+        if (e.rawDescription.isNotBlank() && e.rawDescription != e.title) LegendRow(dim, "No extrato", e.rawDescription.take(40))
+        if (!e.counts) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (e.category == Category.CARD_BILL) "Pagamento de fatura não conta como gasto: as compras do cartão já aparecem uma a uma."
+                else "Movimento entre suas próprias contas/caixinhas: não é entrada nem saída de verdade.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Mês padrão: o atual, se houver dados; senão o último com dados. */
+fun defaultMonth(view: FinanceView): YearMonth = view.months.lastOrNull() ?: YearMonth.from(view.today)
+
+/** Resumo do mês escolhido, protegido contra mês fora da janela. */
+fun summaryFor(view: FinanceView, month: YearMonth?): MonthSummary =
+    Ledger.summary(view, month?.takeIf { it in view.months } ?: defaultMonth(view))

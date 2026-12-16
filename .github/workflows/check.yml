@@ -1,0 +1,29 @@
+name: Checagem (testes + build debug)
+
+# Roda em branches e PRs para conferir que compila antes de ir para a main.
+# Não assina nem publica nada: a release continua só no push da main.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Testes de cálculo
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Compilar APK de debug
+        run: gradle :app:assembleDebug --no-daemon --stacktrace

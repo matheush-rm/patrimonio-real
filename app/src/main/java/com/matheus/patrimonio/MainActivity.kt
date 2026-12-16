@@ -23,7 +23,7 @@ import com.matheus.patrimonio.security.AppLock
 import com.matheus.patrimonio.ui.AppViewModel
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.screens.GoalsScreen
-import com.matheus.patrimonio.ui.screens.HomeScreen
+import com.matheus.patrimonio.ui.screens.MainTabs
 import com.matheus.patrimonio.ui.screens.LoadingScreen
 import com.matheus.patrimonio.ui.screens.LockScreen
 import com.matheus.patrimonio.ui.screens.SettingsScreen
@@ -49,13 +49,14 @@ class MainActivity : FragmentActivity() {
                     val ui by vm.ui.collectAsStateWithLifecycle()
 
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.autoRefresh() }
-                    BackHandler(enabled = ui.hasCredentials && ui.screen != Screen.HOME) { vm.go(Screen.HOME) }
+                    BackHandler(enabled = ui.hasCredentials && ui.screen != Screen.HOME) { vm.back() }
 
                     when {
                         ui.loading -> LoadingScreen()
                         !ui.hasCredentials -> SetupScreen(ui, vm)
+                        // As duas abas são uma tela só (com o menu flutuante); detalhes abrem por cima
                         else -> AnimatedContent(
-                            targetState = ui.screen,
+                            targetState = if (ui.screen.isTab) Screen.HOME else ui.screen,
                             transitionSpec = {
                                 val forward = targetState != Screen.HOME
                                 (slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(320)))
@@ -63,16 +64,10 @@ class MainActivity : FragmentActivity() {
                             },
                             label = "screens",
                         ) { screen -> when (screen) {
-                            Screen.HOME -> HomeScreen(
-                                ui = ui,
-                                onRefresh = { vm.refresh(force = true) },
-                                onToggleHide = vm::toggleHide,
-                                onNavigate = vm::go,
-                                onDismissError = vm::dismissError,
-                            )
-                            Screen.GOALS -> GoalsScreen(ui, vm) { vm.go(Screen.HOME) }
-                            Screen.SOURCES -> SourcesScreen(ui, vm) { vm.go(Screen.HOME) }
-                            Screen.SETTINGS -> SettingsScreen(ui, vm) { vm.go(Screen.HOME) }
+                            Screen.HOME, Screen.FINANCE -> MainTabs(ui, vm)
+                            Screen.GOALS -> GoalsScreen(ui, vm) { vm.back() }
+                            Screen.SOURCES -> SourcesScreen(ui, vm) { vm.back() }
+                            Screen.SETTINGS -> SettingsScreen(ui, vm) { vm.back() }
                         } }
                     }
                 }

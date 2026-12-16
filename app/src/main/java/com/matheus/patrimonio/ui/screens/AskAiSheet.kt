@@ -50,10 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.matheus.patrimonio.domain.AiPrompt
-import com.matheus.patrimonio.domain.Dashboard
-import com.matheus.patrimonio.domain.InsightsCalc
-import com.matheus.patrimonio.domain.SyncData
+import com.matheus.patrimonio.domain.AiTopic
 import com.matheus.patrimonio.ui.components.LocalBoil
 import com.matheus.patrimonio.ui.components.roughPath
 import com.matheus.patrimonio.ui.components.scribbleStroke
@@ -82,81 +79,41 @@ import com.matheus.patrimonio.ui.theme.NuPurple
 import com.matheus.patrimonio.ui.theme.NuPurpleDeep
 import kotlinx.coroutines.delay
 
-/** Botão flutuante: entra com mola, mostra o rótulo por alguns segundos e encolhe para o ícone. */
+/**
+ * Folha "Perguntar à IA". Cada aba passa o seu [topic] (especialidade e sugestões) e o [build]
+ * que monta o texto com os números daquela aba.
+ */
 @Composable
-fun AiFab(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val boil = LocalBoil.current
-    val enter = remember { Animatable(0f) }
-    var expanded by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(500)
-        enter.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
-        delay(3500)
-        expanded = false
-    }
-    val t = rememberInfiniteTransition(label = "fab")
-    val bob by t.animateFloat(-3f, 3f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier
-            .graphicsLayer {
-                scaleX = enter.value; scaleY = enter.value
-                translationY = bob * density
-            }
-            .shadow(12.dp, shape)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(NuPurple, NuPurpleDeep)))
-            .clickable(onClick = onClick)
-            .drawWithContent {
-                drawContent()
-                val f = boil.value
-                val inset = 3.dp.toPx()
-                val r = Rect(inset, inset, size.width - inset, size.height - inset)
-                // contorno rabiscado em pílula: semicírculos nas pontas
-                val rad = r.height / 2
-                val pts = buildList {
-                    val steps = 8
-                    for (k in 0..steps) { val a = -PI / 2 + PI * k / steps; add(Offset(r.right - rad + cos(a).toFloat() * rad, r.center.y + sin(a).toFloat() * rad)) }
-                    for (k in 0..steps) { val a = PI / 2 + PI * k / steps; add(Offset(r.left + rad + cos(a).toFloat() * rad, r.center.y + sin(a).toFloat() * rad)) }
-                }
-                scribbleStroke(roughPath(pts, f, 1.3f, 61, step = 12f, closed = true), Color.White.copy(alpha = 0.5f), 1.6.dp.toPx())
-            }
-            .animateContentSize(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow))
-            .height(60.dp)
-            .padding(horizontal = 18.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.AutoAwesome, "Perguntar à IA", tint = Color.White, modifier = Modifier.size(24.dp))
-            if (expanded) {
-                Spacer(Modifier.width(10.dp))
-                Text("Perguntar à IA", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
-            }
-        }
-    }
-}
-
-@Composable
-fun AskAiSheet(d: Dashboard, sync: SyncData?, hide: Boolean, onDismiss: () -> Unit) {
+fun AskAiSheet(
+    topic: AiTopic,
+    hide: Boolean,
+    onDismiss: () -> Unit,
+    build: (question: String, round: Boolean) -> String,
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var question by remember { mutableStateOf("") }
+    var question by remember(topic) { mutableStateOf("") }
     var round by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
 
-    val insights = remember(sync, d.today) { sync?.let { runCatching { InsightsCalc.compute(it, d.today) }.getOrNull() } }
-    fun text() = AiPrompt.build(d, question, round, insights)
+    fun text() = build(question, round)
 
-    InfoSheet("Perguntar à IA", onDismiss) {
+    InfoSheet(topic.title, onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BubbleIcon(Icons.Filled.AutoAwesome, seed = topic.ordinal + 90, size = 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(topic.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
-            "Escolha ou escreva uma pergunta. Seus números vão junto, e você manda para a IA que quiser.",
+            "Escolha ou escreva uma pergunta. Os números desta aba vão junto, e você manda para a IA que quiser.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(14.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AiPrompt.suggestions.forEach { s ->
+            topic.suggestions.forEach { s ->
                 val on = question == s
                 Pill(
                     s,
@@ -170,7 +127,7 @@ fun AskAiSheet(d: Dashboard, sync: SyncData?, hide: Boolean, onDismiss: () -> Un
         OutlinedTextField(
             question, { question = it },
             label = { Text("Sua pergunta") },
-            placeholder = { Text("Ex.: dá para trocar de carro em 2027?") },
+            placeholder = { Text(topic.placeholder) },
             minLines = 2, maxLines = 4,
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(),
