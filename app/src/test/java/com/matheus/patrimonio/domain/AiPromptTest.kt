@@ -71,11 +71,26 @@ class InsightsTest {
         assertTrue(i.topMerchants.any { it.first == "Restaurante Bom" })
     }
 
-    @Test fun promptHasBreakdown() {
+    @Test fun financePromptHasBreakdownWithoutNames() {
         val d = FinanceCalculator.compute(sync, LocalState(), today)
-        val t = AiPrompt.build(d, "x", ins = i)
-        assertTrue(t.contains("Cartão por categoria"))
-        assertTrue(t.contains("Streaming de vídeo"))
+        val view = Ledger.build(sync, LocalState(), today)
+        val s = Ledger.summary(view, java.time.YearMonth.from(today))
+        val t = AiPrompt.buildFinance(view, s, "x", d = d, ins = i)
+        assertTrue(t.contains("orçamento doméstico"))
+        assertTrue(t.contains("Para onde vai"))
+        assertTrue(t.contains("Assinaturas e streaming"))
+        assertTrue(t.contains("Delivery"))
         assertTrue(t.contains("recorrentes"))
+        assertTrue(t.contains("Pix e transferências"))
+        // Pix vai só como categoria, nunca o texto do extrato da conta
+        assertFalse(t.contains("Pix enviado"))
+        assertTrue(t.trimEnd().endsWith("x"))
+    }
+
+    @Test fun patrimonioPromptIsSpecialist() {
+        val d = FinanceCalculator.compute(sync, LocalState(), today)
+        val t = AiPrompt.build(d, "x")
+        assertTrue(t.contains("planejador financeiro"))
+        assertFalse(t.contains("Para onde vai"))
     }
 }

@@ -336,14 +336,14 @@ fun ScribbleProgress(
 // ---------------------------------------------------------------- Seleção por toque
 
 /** Guarda o ponto tocado; some sozinho 2,5 s depois que o dedo sai. */
-private class ChartSelection {
+internal class ChartSelection {
     var index by mutableStateOf<Int?>(null)
     var last by mutableIntStateOf(0)
     var touching by mutableStateOf(false)
 }
 
 @Composable
-private fun rememberSelection(): ChartSelection {
+internal fun rememberSelection(): ChartSelection {
     val sel = remember { ChartSelection() }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(sel.index) {
@@ -359,7 +359,7 @@ private fun rememberSelection(): ChartSelection {
 }
 
 /** Toque e arraste horizontal escolhem o ponto; arraste vertical continua rolando a tela. */
-private fun Modifier.chartTouch(sel: ChartSelection, count: Int, indexAt: (x: Float, width: Float) -> Int): Modifier =
+internal fun Modifier.chartTouch(sel: ChartSelection, count: Int, indexAt: (x: Float, width: Float) -> Int): Modifier =
     this
         .pointerInput(count) {
             detectTapGestures(onPress = { o ->
@@ -382,7 +382,7 @@ private fun Modifier.chartTouch(sel: ChartSelection, count: Int, indexAt: (x: Fl
         }
 
 /** Balão rabiscado com título e linhas de valor, preso ao x do ponto escolhido. */
-private fun DrawScope.drawTooltip(
+internal fun DrawScope.drawTooltip(
     measurer: TextMeasurer,
     x: Float,
     title: String,
@@ -432,7 +432,7 @@ private fun DrawScope.drawGuide(x: Float, fromY: Float, toY: Float, color: Color
     }
 }
 
-private val TIP_SPACE = 52.dp
+internal val TIP_SPACE = 52.dp
 
 /**
  * Linha suave e tremida que se desenha da esquerda para a direita. Opcional: série tracejada de comparação.

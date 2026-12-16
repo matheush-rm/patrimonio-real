@@ -66,6 +66,7 @@ import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
+import com.matheus.patrimonio.ui.components.DOCK_SPACE
 import com.matheus.patrimonio.ui.components.GoalAmounts
 import com.matheus.patrimonio.ui.components.HeaderStat
 import com.matheus.patrimonio.ui.components.Fmt
@@ -113,7 +114,6 @@ fun HomeScreen(
 ) {
     val d = ui.dashboard
     val hide = ui.local.hideValues
-    var askOpen by remember { mutableStateOf(false) }
     PullToRefreshBox(
         isRefreshing = ui.syncing,
         onRefresh = onRefresh,
@@ -151,13 +151,10 @@ fun HomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.navigationBarsPadding().height(96.dp))
-        }
-        if (d != null) {
-            AiFab(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 20.dp)) { askOpen = true }
+            // Espaço para o menu flutuante não cobrir o último cartão
+            Spacer(Modifier.navigationBarsPadding().height(DOCK_SPACE))
         }
     }
-    if (askOpen && d != null) AskAiSheet(d, ui.local.lastSync, hide) { askOpen = false }
 }
 
 // ---------------------------------------------------------------- Topo roxo
@@ -252,7 +249,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
 }
 
 @Composable
-private fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?) {
+internal fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?) {
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
