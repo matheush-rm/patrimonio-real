@@ -45,6 +45,15 @@ object AiPrompt {
         else Fmt.money(((v / 100.0).roundToLong() * 100).toDouble()).removeSuffix(",00")
     }
 
+    // O formato de moeda pt-BR põe um espaço não separável (U+00A0) depois de "R$"
+    private val moneyRegex = Regex("R\\$[\\s\u00A0\u202F]?[\\d.,]+")
+
+    /**
+     * Esconde os valores (olho fechado) na prévia. Usa lambda na troca: num texto de
+     * substituição comum o "$" de "R$" seria lido como referência de grupo e lançaria exceção.
+     */
+    fun maskValues(text: String): String = text.replace(moneyRegex) { "R$ ••••" }
+
     private const val RULES = "Responda em português do Brasil, de forma direta e prática, usando esses números. Se faltar alguma informação para responder bem, diga qual."
 
     /** IA da aba Patrimônio: planejadora de reserva, investimentos de renda fixa, metas e projeções. */
