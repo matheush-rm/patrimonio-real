@@ -404,7 +404,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
         "Cartão de crédito", Icons.Filled.CreditCard, index = index,
         info = "Tudo do cartão num lugar só, somando os cartões conectados.\n" +
             "• Faturas: abre na atual; deslize para a esquerda para ver as anteriores e para a direita para as próximas (parcelas já contratadas).\n" +
-            "• Gastos: quanto já gastou no mês, o previsto até o fim (seu ritmo misturado com o histórico) e a média dos últimos 6 meses.\n" +
+            "• Gastos: quanto já gastou no mês, o previsto até o fim (seu ritmo misturado com o histórico), a divisão por categoria e a média dos últimos 6 meses.\n" +
             "• Total: todas as faturas somadas.",
     ) {
         if (d != null) {
@@ -515,6 +515,13 @@ private fun CardSpendSection(d: Dashboard, hide: Boolean) {
                     Text(Fmt.money(value, hide), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        }
+        // Para onde foi o gasto do mês
+        if (d.cardSpendByCategory.parts.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text("Por categoria", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            BillCategories(d.cardSpendByCategory, hide, seedBase = 1200)
         }
         if (d.spendHistory.size >= 2) {
             Spacer(Modifier.height(16.dp))

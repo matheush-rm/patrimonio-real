@@ -177,6 +177,21 @@ object CardBillsCalc {
         return CardBills(current = current, byCard = byCard, upcoming = upcoming, past = past)
     }
 
+    /**
+     * Gastos no cartão feitos no mês civil [month] (pela data da compra), por categoria.
+     * Estornos abatem a própria categoria; o que sobra negativo vai para os ajustes.
+     */
+    fun spendByCategory(txs: List<Tx>, month: YearMonth): Bill {
+        val m = mutableMapOf<Category, Double>()
+        txs.filter { it.date.startsWith(month.toString()) }.forEach { t ->
+            val c = Ledger.cardCategory(t)
+            m[c] = (m[c] ?: 0.0) + t.amount
+        }
+        val p = parts(m)
+        val total = max(m.values.sum(), 0.0)
+        return Bill(month, total, p, total - p.sumOf { it.amount })
+    }
+
     private fun parts(m: Map<Category, Double>): List<BillPart> =
         m.filter { it.value > 0.5 }.map { BillPart(it.key, it.value) }
             .sortedWith(compareByDescending<BillPart> { it.amount }.thenBy { it.category.ordinal })
