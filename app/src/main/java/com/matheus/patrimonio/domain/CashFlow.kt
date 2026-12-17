@@ -31,6 +31,8 @@ data class SavingsView(
     val salaryLate: Boolean,
     /** Entradas externas do mês que não são o salário. */
     val extrasReceived: Double,
+    /** Média das entradas além do salário nos meses anteriores (null sem salário ou sem histórico). */
+    val avgExtras: Double?,
     /** Renda considerada no mês: salário (recebido ou a receber) + extras já recebidos. */
     val income: Double,
     /** Só o que já entrou de fato. */
@@ -210,6 +212,13 @@ object CashFlow {
         val projectedSavingsAvg = if (avgCard == null && avgAccount == null) null
             else income + yieldThisMonth - (avgCard ?: projectedCard) - (avgAccount ?: projectedAccount)
 
+        // Extras dos meses anteriores: tudo que entrou menos o salário daquele mês.
+        // Se não achei o crédito do salário no mês, desconto o valor configurado (melhor errar para menos).
+        val avgExtras = if (salary == null || salaryDay == null) null else pastMonths.takeIf { it.isNotEmpty() }?.map { ym ->
+            val sal = findSalary(incomes, ym, salary, salaryDay)?.flow?.amount ?: salary
+            max((incomeByMonth[ym] ?: 0.0) - sal, 0.0)
+        }?.average()
+
         val history = pastMonths.map { ym ->
             MonthPoint(
                 ym,
@@ -226,6 +235,7 @@ object CashFlow {
             salaryPending = salaryPending,
             salaryLate = salaryLate,
             extrasReceived = extras,
+            avgExtras = avgExtras,
             income = income,
             incomeSoFar = if (salary != null) incomeSoFar else incomeThisMonth,
             accountSpentThisMonth = accountSpent,

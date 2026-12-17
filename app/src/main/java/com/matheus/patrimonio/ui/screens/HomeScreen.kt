@@ -137,10 +137,9 @@ fun HomeScreen(
                 ui.local.lastSync?.warnings?.forEach { w -> Banner(w, Warning, null) }
                 ReserveCard(d, hide, 0)
                 SavingsCard(d, hide, 1) { onNavigate(Screen.SETTINGS) }
-                CardSpendCard(d, hide, 2)
-                EndOfMonthCard(d, hide, 3)
-                ProjectionCard(d, hide, 4) { onNavigate(Screen.SETTINGS) }
-                GoalsCard(d, hide, 5) { onNavigate(Screen.GOALS) }
+                EndOfMonthCard(d, hide, 2)
+                ProjectionCard(d, hide, 3) { onNavigate(Screen.SETTINGS) }
+                GoalsCard(d, hide, 4) { onNavigate(Screen.GOALS) }
                 Footnote(d)
             } else {
                 Column(Modifier.fillMaxWidth().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -427,80 +426,6 @@ private fun FlowRow(label: String, total: Double, color: Color, hide: Boolean) {
     }
 }
 
-// ---------------------------------------------------------------- Cartão
-
-@Composable
-private fun CardSpendCard(d: Dashboard, hide: Boolean, index: Int) {
-    val monthName = Fmt.monthYear(YearMonth.from(d.today)).substringBefore(" ").lowercase()
-    SectionCard(
-        "Cartão de crédito", Icons.Filled.CreditCard, index = index,
-        info = "Gasto do mês somando todos os cartões conectados.\n" +
-            "• Previsto: o gasto atual mais os dias que faltam no seu ritmo (mistura este mês com o histórico).\n" +
-            "• A linha no termômetro é sua média dos últimos 6 meses.",
-    ) {
-        Text("Gasto em $monthName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AnimatedAmount(d.spentThisMonth, { Fmt.money(it, hide) }, MoneyMid, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(10.dp))
-            d.avgMonthlySpend?.takeIf { it > 0 }?.let { avg ->
-                val diff = d.projectedMonthSpend / avg - 1
-                Pill(
-                    "${Fmt.signedPct(diff).substringBefore(",")}% vs média",
-                    if (diff <= 0) Positive else Negative,
-                    (if (diff <= 0) Positive else Negative).copy(alpha = 0.12f),
-                    leading = if (diff <= 0) "👍" else "🔥",
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        SpendGauge(d.spentThisMonth, d.projectedMonthSpend, d.avgMonthlySpend)
-        Spacer(Modifier.height(8.dp))
-        LegendRow(MaterialTheme.colorScheme.primary, "Gasto até agora", Fmt.money(d.spentThisMonth, hide))
-        LegendRow(Lilac, "Previsto até o fim do mês", Fmt.money(d.projectedMonthSpend, hide))
-        d.avgMonthlySpend?.let { LegendRow(MaterialTheme.colorScheme.onSurface, "Média mensal", Fmt.money(it, hide)) }
-
-        if (d.cards.size > 1 && d.cardSpendBySource.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            val maxCard = d.cardSpendBySource.maxOf { it.second }.coerceAtLeast(0.01)
-            d.cardSpendBySource.forEachIndexed { i, (card, value) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(card.institution, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(90.dp))
-                    ScribbleProgress((value / maxCard).toFloat(), Modifier.weight(1f), height = 12.dp, seed = 300 + i)
-                    Spacer(Modifier.width(10.dp))
-                    Text(Fmt.money(value, hide), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        TileRow {
-            StatTile("Fatura atual", Fmt.money(d.cardBill, hide))
-            StatTile(
-                "Comprometido", Fmt.money(d.cardCommitted, hide),
-                info = "Fatura atual + parcelas que ainda vão vir. É o que sai do seu patrimônio real.",
-            )
-        }
-        if (d.cards.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                d.cards.forEach { c ->
-                    Pill("${c.institution} · fecha ${Fmt.shortDate(c.closeDate)} · vence ${Fmt.shortDate(c.dueDate)}", MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        if (d.spendHistory.size >= 2) {
-            Spacer(Modifier.height(16.dp))
-            SpendBars(
-                values = d.spendHistory.map { it.value },
-                labels = d.spendHistory.map { Fmt.month(it.month) },
-                projectedLast = d.projectedMonthSpend,
-                average = d.avgMonthlySpend,
-                format = { Fmt.money(it, hide) },
-                tipTitles = d.spendHistory.map { Fmt.monthYear(it.month) },
-            )
-        }
-    }
-}
-
 // ---------------------------------------------------------------- Fim do mês
 
 @Composable
@@ -559,7 +484,7 @@ private fun ProjectionCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary:
     val p = d.projection
     val end = p.points.last()
     val sourceText = when (p.source) {
-        ContributionSource.SALARY -> "salário − média do cartão − média de saídas da conta (extras não entram)"
+        ContributionSource.SALARY -> "salário + média dos extras − média do cartão − média de saídas da conta"
         ContributionSource.HISTORY -> "média do que sobrou nos últimos meses"
         ContributionSource.RESERVE_GROWTH -> "crescimento médio da reserva menos o rendimento"
         ContributionSource.NONE -> "sem histórico ainda, só rendimento"

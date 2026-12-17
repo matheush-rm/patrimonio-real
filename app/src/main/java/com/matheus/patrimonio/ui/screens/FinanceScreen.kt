@@ -88,6 +88,7 @@ import com.matheus.patrimonio.domain.Bill
 import com.matheus.patrimonio.domain.BillPart
 import com.matheus.patrimonio.domain.CardBills
 import com.matheus.patrimonio.domain.Category
+import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.domain.CategoryTotal
 import com.matheus.patrimonio.domain.CategoryType
 import com.matheus.patrimonio.domain.Entry
@@ -115,11 +116,14 @@ import com.matheus.patrimonio.ui.components.ScribbleProgress
 import com.matheus.patrimonio.ui.components.ScribbleUnderline
 import com.matheus.patrimonio.ui.components.SectionCard
 import com.matheus.patrimonio.ui.components.SegmentedTabs
+import com.matheus.patrimonio.ui.components.SpendBars
+import com.matheus.patrimonio.ui.components.SpendGauge
 import com.matheus.patrimonio.ui.components.StackBar
 import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
 import com.matheus.patrimonio.ui.components.styleOf
 import com.matheus.patrimonio.ui.theme.Coral
+import com.matheus.patrimonio.ui.theme.Lilac
 import com.matheus.patrimonio.ui.theme.MoneyBig
 import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
@@ -176,8 +180,9 @@ fun FinanceScreen(
                 key(summary.month) {
                     Column {
                         WhereItGoesCard(summary, hide, 0, ::pick)
-                        // A fatura é sempre a de agora: aparece só no mês atual
-                        if (summary.isCurrent && bills != null) BillCard(bills, hide, 1)
+                        // Cartão (gasto do mês + faturas) é sempre o de agora: aparece só no mês atual
+                        val d = ui.dashboard
+                        if (summary.isCurrent && (bills != null || d?.cards?.isNotEmpty() == true)) CreditCardCard(bills, d, hide, 1)
                         PaceCard(summary, hide, 2)
                         WhereItComesCard(summary, hide, 3, ::pick)
                         InOutCard(view, summary, hide, 4)
@@ -363,7 +368,7 @@ private fun CategoryRow(c: CategoryTotal, s: MonthSummary, max: Double, hide: Bo
 
 // ---------------------------------------------------------------- Fatura do cartão
 
-private enum class BillMode(val label: String) { MONTHS("Mês a mês"), ALL("Total") }
+private enum class BillMode(val label: String) { BILLS("Faturas"), SPEND("Gastos"), ALL("Total") }
 
 private fun monthName(ym: YearMonth) = Fmt.monthYear(ym).substringBefore(" ").lowercase()
 
@@ -376,16 +381,51 @@ private fun billSegments(b: Bill): List<Pair<Double, Color>> {
         listOfNotNull((rest to MaterialTheme.colorScheme.outline).takeIf { rest > 0.5 })
 }
 
+/**
+ * Cartão de crédito: fatura atual e comprometido no topo, e três vistas —
+ * as faturas mês a mês, o ritmo de gasto do mês e o total de todas as faturas.
+ */
 @Composable
-private fun BillCard(bills: CardBills, hide: Boolean, index: Int) {
-    var mode by remember { mutableStateOf(BillMode.MONTHS) }
-    val pager = rememberPagerState { bills.months.size }
+private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, index: Int) {
+    val modes = listOfNotNull(
+        BillMode.BILLS.takeIf { bills != null && bills.months.isNotEmpty() },
+        BillMode.SPEND.takeIf { d != null },
+        BillMode.ALL.takeIf { bills != null && bills.upcoming.isNotEmpty() },
+    )
+    if (modes.isEmpty()) return
+    var mode by remember { mutableStateOf(modes.first()) }
+    if (mode !in modes) mode = modes.first()
+    val pager = rememberPagerState { bills?.months?.size ?: 0 }
     val scope = rememberCoroutineScope()
-    val dueDay = bills.byCard.singleOrNull()?.dueDate?.dayOfMonth
+    val dueDay = bills?.byCard?.singleOrNull()?.dueDate?.dayOfMonth
 
-    SectionCard("Fatura do cartão", Icons.Filled.CreditCard, index = index) {
-        if (bills.upcoming.isNotEmpty()) {
-            SegmentedTabs(BillMode.entries, mode, { it.label }) { mode = it }
+    SectionCard(
+        "Cartão de crédito", Icons.Filled.CreditCard, index = index,
+        info = "Tudo do cartão num lugar só, somando os cartões conectados.\n" +
+            "• Faturas: a aberta e as próximas (parcelas já contratadas), por categoria.\n" +
+            "• Gastos: quanto já gastou no mês, o previsto até o fim (seu ritmo misturado com o histórico) e a média dos últimos 6 meses.\n" +
+            "• Total: todas as faturas somadas.",
+    ) {
+        if (d != null) {
+            TileRow {
+                StatTile("Fatura atual", Fmt.money(d.cardBill, hide))
+                StatTile(
+                    "Comprometido", Fmt.money(d.cardCommitted, hide),
+                    info = "Fatura atual + parcelas que ainda vão vir. É o que sai do seu patrimônio real.",
+                )
+            }
+            if (d.cards.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    d.cards.forEach { c ->
+                        Pill("${c.institution} · fecha ${Fmt.shortDate(c.closeDate)} · vence ${Fmt.shortDate(c.dueDate)}", MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        if (modes.size > 1) {
+            SegmentedTabs(modes, mode, { it.label }) { mode = it }
             Spacer(Modifier.height(14.dp))
         }
         AnimatedContent(
@@ -396,10 +436,10 @@ private fun BillCard(bills: CardBills, hide: Boolean, index: Int) {
                     .togetherWith(fadeOut(tween(120)))
                     .using(SizeTransform(clip = false))
             },
-            label = "billMode",
+            label = "cardMode",
         ) { m ->
             when (m) {
-                BillMode.MONTHS -> Column {
+                BillMode.BILLS -> if (bills != null) Column {
                     if (bills.months.size > 1) {
                         MonthStrip(bills.months, pager.currentPage + pager.currentPageOffsetFraction) { i ->
                             scope.launch { pager.animateScrollToPage(i) }
@@ -421,7 +461,8 @@ private fun BillCard(bills: CardBills, hide: Boolean, index: Int) {
                         )
                     }
                 }
-                BillMode.ALL -> Column {
+                BillMode.SPEND -> if (d != null) CardSpendSection(d, hide)
+                BillMode.ALL -> if (bills != null) Column {
                     val all = bills.all
                     BillHeadline("Todas as faturas", all.total, hide, "📅" to "${bills.months.size} meses")
                     Spacer(Modifier.height(12.dp))
@@ -429,7 +470,7 @@ private fun BillCard(bills: CardBills, hide: Boolean, index: Int) {
                     val max = bills.months.maxOf { it.total }.coerceAtLeast(0.01)
                     bills.months.forEachIndexed { i, b ->
                         MonthBillRow(b, max, hide, 960 + i * 31) {
-                            mode = BillMode.MONTHS
+                            mode = BillMode.BILLS
                             scope.launch { pager.scrollToPage(i) }
                         }
                     }
@@ -437,6 +478,57 @@ private fun BillCard(bills: CardBills, hide: Boolean, index: Int) {
                     BillCategories(all, hide, seedBase = 990)
                 }
             }
+        }
+    }
+}
+
+/** Gasto do mês no cartão: termômetro contra a média, divisão por cartão e histórico. */
+@Composable
+private fun CardSpendSection(d: Dashboard, hide: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        Text("Gasto em ${monthName(YearMonth.from(d.today))}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedAmount(d.spentThisMonth, { Fmt.money(it, hide) }, MoneyMid, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(10.dp))
+            d.avgMonthlySpend?.takeIf { it > 0 }?.let { avg ->
+                val diff = d.projectedMonthSpend / avg - 1
+                Pill(
+                    "${Fmt.signedPct(diff).substringBefore(",")}% vs média",
+                    if (diff <= 0) Positive else Negative,
+                    (if (diff <= 0) Positive else Negative).copy(alpha = 0.12f),
+                    leading = if (diff <= 0) "👍" else "🔥",
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SpendGauge(d.spentThisMonth, d.projectedMonthSpend, d.avgMonthlySpend)
+        Spacer(Modifier.height(8.dp))
+        LegendRow(MaterialTheme.colorScheme.primary, "Gasto até agora", Fmt.money(d.spentThisMonth, hide))
+        LegendRow(Lilac, "Previsto até o fim do mês", Fmt.money(d.projectedMonthSpend, hide))
+        d.avgMonthlySpend?.let { LegendRow(MaterialTheme.colorScheme.onSurface, "Média mensal", Fmt.money(it, hide)) }
+
+        if (d.cards.size > 1 && d.cardSpendBySource.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            val maxCard = d.cardSpendBySource.maxOf { it.second }.coerceAtLeast(0.01)
+            d.cardSpendBySource.forEachIndexed { i, (card, value) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(card.institution, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(90.dp))
+                    ScribbleProgress((value / maxCard).toFloat(), Modifier.weight(1f), height = 12.dp, seed = 300 + i)
+                    Spacer(Modifier.width(10.dp))
+                    Text(Fmt.money(value, hide), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (d.spendHistory.size >= 2) {
+            Spacer(Modifier.height(16.dp))
+            SpendBars(
+                values = d.spendHistory.map { it.value },
+                labels = d.spendHistory.map { Fmt.month(it.month) },
+                projectedLast = d.projectedMonthSpend,
+                average = d.avgMonthlySpend,
+                format = { Fmt.money(it, hide) },
+                tipTitles = d.spendHistory.map { Fmt.monthYear(it.month) },
+            )
         }
     }
 }

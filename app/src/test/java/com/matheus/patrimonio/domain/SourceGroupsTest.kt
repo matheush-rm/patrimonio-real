@@ -37,7 +37,7 @@ class SourceGroupsTest {
 class ProjectionTest {
     @Test fun projection_compoundsWithContribution() {
         val p = FinanceCalculator.projectReserve(
-            reserve = 10_000.0, rate = 0.01, salary = 5_000.0, avgCardSpend = 2_000.0,
+            reserve = 10_000.0, rate = 0.01, salary = 5_000.0, avgExtras = null, avgCardSpend = 2_000.0,
             avgAccountSpend = 1_000.0, avgPastSavings = null, reserveGrowthContribution = null,
             from = java.time.YearMonth.of(2026, 12),
         )
@@ -48,5 +48,14 @@ class ProjectionTest {
         val f = Math.pow(1.01, 6.0)
         assertEquals(10_000 * f + 2_000 * (f - 1) / 0.01, p.points.last().value, 1e-6)
         assertEquals(10_000 * f, p.yieldOnly.last().value, 1e-6)
+    }
+
+    @Test fun projection_includesAverageExtras() {
+        val p = FinanceCalculator.projectReserve(
+            reserve = 0.0, rate = 0.0, salary = 4_500.0, avgExtras = 1_335.0, avgCardSpend = 2_101.60,
+            avgAccountSpend = 1_920.27, avgPastSavings = null, reserveGrowthContribution = null,
+            from = java.time.YearMonth.of(2026, 12),
+        )
+        assertEquals(4_500.0 + 1_335.0 - 2_101.60 - 1_920.27, p.monthlyContribution, 1e-9)
     }
 }

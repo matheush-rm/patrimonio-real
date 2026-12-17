@@ -139,13 +139,14 @@ object FinanceCalculator {
 
     /**
      * Projeta a reserva mês a mês: R(k+1) = R(k)·(1+r) + C.
-     * Aporte C, na ordem: salário − média do cartão − média de saídas da conta (extras não entram, pois variam);
+     * Aporte C, na ordem: salário + média dos extras − média do cartão − média de saídas da conta;
      * senão, a média do que sobrou nos meses passados; senão, o crescimento médio da reserva menos o rendimento.
      */
     fun projectReserve(
         reserve: Double,
         rate: Double,
         salary: Double?,
+        avgExtras: Double?,
         avgCardSpend: Double?,
         avgAccountSpend: Double?,
         avgPastSavings: Double?,
@@ -154,7 +155,7 @@ object FinanceCalculator {
         months: Int = 6,
     ): ReserveProjection {
         val (c, src) = when {
-            salary != null -> (salary - (avgCardSpend ?: 0.0) - (avgAccountSpend ?: 0.0)) to ContributionSource.SALARY
+            salary != null -> (salary + (avgExtras ?: 0.0) - (avgCardSpend ?: 0.0) - (avgAccountSpend ?: 0.0)) to ContributionSource.SALARY
             avgPastSavings != null -> avgPastSavings to ContributionSource.HISTORY
             reserveGrowthContribution != null -> reserveGrowthContribution to ContributionSource.RESERVE_GROWTH
             else -> 0.0 to ContributionSource.NONE
@@ -284,6 +285,7 @@ object FinanceCalculator {
             reserve = reserve,
             rate = monthlyRate,
             salary = state.salary?.takeIf { it > 0 && state.salaryDay != null },
+            avgExtras = savings.avgExtras,
             avgCardSpend = savings.avgCardSpend,
             avgAccountSpend = savings.avgAccountSpend,
             avgPastSavings = savings.avgPastSavings,
