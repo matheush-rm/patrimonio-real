@@ -197,11 +197,12 @@ object FinanceCalculator {
 
         // ---------- Cartão ----------
         // Fatura aberta somando as compras dela; o saldo do cartão no banco pode ser o limite usado inteiro
-        val cardBill = CardBillsCalc.compute(sync, today)?.current?.total ?: sync.cards.sumOf { abs(it.billBalance) }
-        val cardCommitted = sync.cards.sumOf { c ->
-            val used = if (c.creditLimit != null && c.available != null) c.creditLimit - c.available else null
-            max(used ?: 0.0, abs(c.billBalance))
-        }
+        val bills = CardBillsCalc.compute(sync, today)
+        val bankBalance = sync.cards.sumOf { abs(it.billBalance) }
+        val cardBill = bills?.current?.total ?: bankBalance
+        // Comprometido = fatura aberta + parcelas já contratadas. Não usa limite − disponível:
+        // se o limite foi reduzido no app do banco, a parte cortada apareceria como "usada".
+        val cardCommitted = max(bills?.all?.total ?: 0.0, max(bankBalance, cardBill))
         val realNetWorth = reserve + otherCash - cardCommitted
 
         // ---------- Rendimento ----------

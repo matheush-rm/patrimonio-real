@@ -179,7 +179,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
                     "Patrimônio real",
                     "O dinheiro que é seu de verdade: tudo que está guardado menos o que o cartão já comprometeu.\n" +
                         "• Reserva + outras contas\n" +
-                        "• Menos o limite usado nos cartões (inclui parcelas futuras)",
+                        "• Menos o que está comprometido nos cartões (fatura + parcelas futuras)",
                     tint = Color.White,
                 )
             }
@@ -476,7 +476,7 @@ private fun CardSpendCard(d: Dashboard, hide: Boolean, index: Int) {
             StatTile("Fatura atual", Fmt.money(d.cardBill, hide))
             StatTile(
                 "Comprometido", Fmt.money(d.cardCommitted, hide),
-                info = "Limite usado no total: fatura atual + parcelas que ainda vão vir. É o que sai do seu patrimônio real.",
+                info = "Fatura atual + parcelas que ainda vão vir. É o que sai do seu patrimônio real.",
             )
         }
         if (d.cards.isNotEmpty()) {

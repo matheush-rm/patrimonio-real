@@ -67,8 +67,9 @@ class FinanceCalculatorTest {
         )
         val d = FinanceCalculator.compute(sync, LocalState(), today)
         assertEquals(51_000.0, d.reserve, 1e-6)
-        assertEquals(5_000.0, d.cardCommitted, 1e-6) // limite usado > fatura
-        assertEquals(46_000.0, d.realNetWorth, 1e-6)
+        // limite − disponível (5 mil) não conta; vale o saldo do cartão no banco
+        assertEquals(3_000.0, d.cardCommitted, 1e-6)
+        assertEquals(48_000.0, d.realNetWorth, 1e-6)
         assertEquals(1_400.0, d.spentThisMonth, 1e-6)
         assertNotNull(d.avgMonthlySpend)
         assertEquals(4_500.0, d.avgMonthlySpend!!, 1e-6)
@@ -91,5 +92,24 @@ class FinanceCalculatorTest {
         assertEquals(8_000.0, d.reserve, 1e-6)
         assertEquals(2_000.0, d.otherCash, 1e-6)
         assertEquals(10_000.0, d.realNetWorth, 1e-6)
+    }
+
+    @Test fun compute_committedIgnoresReducedLimit() {
+        // Limite do banco 20 mil, reduzido no app para 5 mil: disponível 3 mil, mas só 2 mil estão de fato usados
+        val sync = SyncData(
+            fetchedAt = "x", windowStart = "2026-06-01",
+            sources = listOf(Source("cx", "nu", "Nubank", "Caixinha", SourceKind.INVESTMENT, 10_000.0)),
+            cards = listOf(CardInfo("cc", "Nubank", "Cartão", creditLimit = 20_000.0, available = 3_000.0, billBalance = 1_400.0)),
+            cardTxs = listOf(
+                Tx("2026-12-02", 800.0, "Mercado", "cc"),
+                Tx("2026-12-05", 600.0, "Loja", "cc", installmentNumber = 1, totalInstallments = 2),
+            ),
+            cdiAnnual = 10.0,
+        )
+        val d = FinanceCalculator.compute(sync, LocalState(), LocalDate.of(2026, 12, 15))
+        assertEquals(1_400.0, d.cardBill, 1e-6)
+        assertEquals(2_000.0, d.cardCommitted, 1e-6) // fatura + 1 parcela futura, não 17 mil
+        assertEquals(600.0, d.futureInstallments, 1e-6)
+        assertEquals(8_000.0, d.realNetWorth, 1e-6)
     }
 }
