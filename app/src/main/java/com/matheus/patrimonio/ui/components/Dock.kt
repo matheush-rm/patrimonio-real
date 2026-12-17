@@ -36,14 +36,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +63,11 @@ import kotlin.math.sin
 
 /** Altura reservada no fim das telas com o menu flutuante, para ele não cobrir o conteúdo. */
 val DOCK_SPACE = 112.dp
+
+private val TAB_PAD = 16.dp
+private val ICON = 22.dp
+private val LABEL_GAP = 8.dp
+private val TAB_GAP = 4.dp
 
 data class DockItem<T>(val key: T, val icon: ImageVector, val label: String)
 
@@ -99,12 +102,20 @@ fun <T> FloatingDock(
     val primary = MaterialTheme.colorScheme.primary
     val outline = primary.copy(alpha = 0.35f)
     val haptic = LocalHapticFeedback.current
-    // Onde cada aba está dentro do menu, para a gota saber para onde ir (as abas mudam de largura)
-    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-    var originX by remember { mutableFloatStateOf(0f) }
+    // Posição FINAL de cada aba calculada na hora (ativa = ícone + nome; as outras só ícone).
+    // Assim a gota vai direto para onde a aba vai terminar, sem perseguir a aba enquanto ela abre e fecha.
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val labelW = remember(items, labelStyle, density) { items.map { measurer.measure(it.label, labelStyle).size.width.toFloat() } }
     val idx = items.indexOfFirst { it.key == selected }.coerceAtLeast(0)
-    val target = bounds[idx]
-    val edges = rememberLiquidEdges(idx, target?.first ?: 0f, target?.second ?: 0f, target != null)
+    val (targetL, targetR) = with(density) {
+        val collapsed = (TAB_PAD * 2 + ICON).toPx()
+        val gap = TAB_GAP.toPx()
+        val left = idx * (collapsed + gap)
+        left to left + collapsed + LABEL_GAP.toPx() + labelW[idx]
+    }
+    val edges = rememberLiquidEdges(idx, targetL, targetR, true)
 
     Row(
         modifier.graphicsLayer {
@@ -125,22 +136,12 @@ fun <T> FloatingDock(
                     roughPill(boil.value, outline, 503)
                 }
                 .padding(6.dp)
-                .onGloballyPositioned { originX = it.positionInRoot().x }
-                .drawBehind {
-                    val t = target ?: return@drawBehind
-                    drawLiquid(edges.left.value, edges.right.value, t.second - t.first, primary)
-                },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .drawBehind { drawLiquid(edges, targetR - targetL, primary) },
+            horizontalArrangement = Arrangement.spacedBy(TAB_GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items.forEachIndexed { i, item ->
-                DockTab(
-                    item, item.key == selected,
-                    Modifier.onGloballyPositioned { c ->
-                        val x = c.positionInRoot().x - originX
-                        bounds[i] = x to x + c.size.width
-                    },
-                ) {
+            items.forEach { item ->
+                DockTab(item, item.key == selected) {
                     if (item.key != selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelect(item.key)
                 }
@@ -151,25 +152,26 @@ fun <T> FloatingDock(
 }
 
 @Composable
-private fun <T> DockTab(item: DockItem<T>, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun <T> DockTab(item: DockItem<T>, on: Boolean, onClick: () -> Unit) {
     val fg by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, tween(260), label = "dockfg")
     Row(
-        modifier
+        Modifier
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .height(48.dp)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = TAB_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(item.icon, item.label, tint = fg, modifier = Modifier.size(22.dp))
+        Icon(item.icon, item.label, tint = fg, modifier = Modifier.size(ICON))
         AnimatedVisibility(
             on,
             // Rápido: a gota segue a largura da aba, então uma aba lenta deixava a gota esticada no fim
-            enter = expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 900f)) + fadeIn(tween(160)),
-            exit = shrinkHorizontally(spring(dampingRatio = 0.95f, stiffness = 1200f)) + fadeOut(tween(100)),
+            // Mesma mola da gota: a aba abre no mesmo ritmo em que a gota chega
+            enter = expandHorizontally(liquidLead()) + fadeIn(tween(160)),
+            exit = shrinkHorizontally(liquidLead()) + fadeOut(tween(100)),
         ) {
             Row {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LABEL_GAP))
                 Text(item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
             }
         }

@@ -302,7 +302,7 @@ fun <T> SegmentedTabs(options: List<T>, selected: T, label: (T) -> String, onSel
             }
             .padding(5.dp)
             .onSizeChanged { widthPx = it.width.toFloat() }
-            .drawBehind { drawLiquid(edges.left.value, edges.right.value, w, primary) }
+            .drawBehind { drawLiquid(edges, w, primary) }
     ) {
         Row(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, o ->
