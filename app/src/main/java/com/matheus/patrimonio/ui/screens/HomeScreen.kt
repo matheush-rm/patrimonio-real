@@ -274,11 +274,7 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text("Rendeu este mês", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Fmt.signed(d.monthYieldToDate, hide), style = MaterialTheme.typography.titleLarge, color = Positive)
-                    Spacer(Modifier.width(8.dp))
-                    Pill("${Fmt.signed(d.dailyYield, hide)}/dia", Positive, Positive.copy(alpha = 0.12f))
-                }
+                Text(Fmt.signed(d.monthYieldToDate, hide), style = MaterialTheme.typography.titleLarge, color = Positive)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("previsto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -290,11 +286,14 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
             (d.monthYieldToDate / d.monthYieldEstimate.coerceAtLeast(0.01)).toFloat(),
             color = Positive, seed = 21,
         )
-        Text(
-            "dia ${d.today.dayOfMonth} de ${d.today.lengthOfMonth()}",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "dia ${d.today.dayOfMonth} de ${d.today.lengthOfMonth()}",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${Fmt.signed(d.dailyYield, hide)} por dia", style = MaterialTheme.typography.labelMedium, color = Positive)
+        }
         Spacer(Modifier.height(12.dp))
         TileRow {
             d.currentMonthChange?.let {

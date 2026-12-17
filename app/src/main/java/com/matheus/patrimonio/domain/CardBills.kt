@@ -35,9 +35,15 @@ data class CardBills(
     val byCard: List<CardBill>,
     /** Próximas faturas, só com parcelas já contratadas (compras novas ainda vão entrar). */
     val upcoming: List<Bill>,
+    /** Faturas já fechadas, da mais antiga para a mais recente (só meses com histórico completo). */
+    val past: List<Bill> = emptyList(),
 ) {
     /** Fatura aberta + próximas, na ordem. */
     val months: List<Bill> get() = listOf(current) + upcoming
+
+    /** Passadas + aberta + próximas, para navegar mês a mês. A aberta fica em [currentIndex]. */
+    val timeline: List<Bill> get() = past + months
+    val currentIndex: Int get() = past.size
 
     /** Tudo o que ainda vai cair nas faturas: a aberta mais as parcelas futuras, por categoria. */
     val all: Bill
@@ -52,6 +58,7 @@ data class CardBills(
 object CardBillsCalc {
 
     private const val HORIZON = 12
+    private const val PAST = 12
 
     /** Mês em que fecha a fatura que recebe uma compra feita em [d]. Compra no dia do fechamento vai para a próxima. */
     fun closeMonthOf(d: LocalDate, closeDay: Int?): YearMonth {
@@ -74,6 +81,9 @@ object CardBillsCalc {
         if (sync.cards.isEmpty()) return null
         val byCard = mutableListOf<CardBill>()
         val upcomingByOffset = Array(HORIZON + 1) { mutableMapOf<Category, Double>() }
+        val pastByOffset = Array(PAST + 1) { mutableMapOf<Category, Double>() }
+        // Fatura passada só entra se todos os cartões têm compras desde antes dela começar (senão viria pela metade)
+        val pastCovered = BooleanArray(PAST + 1) { true }
         var firstDue: YearMonth? = null
 
         for (card in sync.cards) {
@@ -135,6 +145,12 @@ object CardBillsCalc {
                     upcomingByOffset[k][c] = (upcomingByOffset[k][c] ?: 0.0) + v
                 }
             }
+            val firstClose = txs.minOfOrNull { it.first }?.let { closeMonthOf(it, closeDay) }
+            for (k in 1..PAST) {
+                val ym = current.minusMonths(k.toLong())
+                if (firstClose == null || !ym.isAfter(firstClose)) pastCovered[k] = false
+                bills[ym]?.forEach { (c, v) -> pastByOffset[k][c] = (pastByOffset[k][c] ?: 0.0) + v }
+            }
         }
 
         val due0 = firstDue!!
@@ -151,7 +167,14 @@ object CardBillsCalc {
             Bill(due0.plusMonths(k.toLong()), p.sumOf { it.amount }, p)
         }.let { l -> l.take(l.indexOfLast { it.total > 0.5 } + 1) }
 
-        return CardBills(current = current, byCard = byCard, upcoming = upcoming)
+        val past = (PAST downTo 1).filter { pastCovered[it] }.map { k ->
+            val m = pastByOffset[k]
+            val p = parts(m)
+            val total = max(m.values.sum(), 0.0)
+            Bill(due0.minusMonths(k.toLong()), total, p, total - p.sumOf { it.amount })
+        }
+
+        return CardBills(current = current, byCard = byCard, upcoming = upcoming, past = past)
     }
 
     private fun parts(m: Map<Category, Double>): List<BillPart> =

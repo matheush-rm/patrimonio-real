@@ -388,34 +388,27 @@ private fun billSegments(b: Bill): List<Pair<Double, Color>> {
 @Composable
 private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, index: Int) {
     val modes = listOfNotNull(
-        BillMode.BILLS.takeIf { bills != null && bills.months.isNotEmpty() },
+        BillMode.BILLS.takeIf { bills != null && bills.timeline.isNotEmpty() },
         BillMode.SPEND.takeIf { d != null },
         BillMode.ALL.takeIf { bills != null && bills.upcoming.isNotEmpty() },
     )
     if (modes.isEmpty()) return
     var mode by remember { mutableStateOf(modes.first()) }
     if (mode !in modes) mode = modes.first()
-    val pager = rememberPagerState { bills?.months?.size ?: 0 }
+    // Abre na fatura atual; as anteriores ficam à esquerda
+    val pager = rememberPagerState(initialPage = bills?.currentIndex ?: 0) { bills?.timeline?.size ?: 0 }
     val scope = rememberCoroutineScope()
     val dueDay = bills?.byCard?.singleOrNull()?.dueDate?.dayOfMonth
 
     SectionCard(
         "Cartão de crédito", Icons.Filled.CreditCard, index = index,
         info = "Tudo do cartão num lugar só, somando os cartões conectados.\n" +
-            "• Faturas: a aberta e as próximas (parcelas já contratadas), por categoria.\n" +
+            "• Faturas: abre na atual; deslize para a esquerda para ver as anteriores e para a direita para as próximas (parcelas já contratadas).\n" +
             "• Gastos: quanto já gastou no mês, o previsto até o fim (seu ritmo misturado com o histórico) e a média dos últimos 6 meses.\n" +
             "• Total: todas as faturas somadas.",
     ) {
         if (d != null) {
-            TileRow {
-                StatTile("Fatura atual", Fmt.money(d.cardBill, hide))
-                StatTile(
-                    "Comprometido", Fmt.money(d.cardCommitted, hide),
-                    info = "Fatura atual + parcelas que ainda vão vir. É o que sai do seu patrimônio real.",
-                )
-            }
             if (d.cards.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     d.cards.forEach { c ->
                         Pill("${c.institution} · fecha ${Fmt.shortDate(c.closeDate)} · vence ${Fmt.shortDate(c.dueDate)}", MaterialTheme.colorScheme.onSurfaceVariant)
@@ -440,8 +433,8 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
         ) { m ->
             when (m) {
                 BillMode.BILLS -> if (bills != null) Column {
-                    if (bills.months.size > 1) {
-                        MonthStrip(bills.months, pager.currentPage + pager.currentPageOffsetFraction) { i ->
+                    if (bills.timeline.size > 1) {
+                        MonthStrip(bills.timeline, pager.currentPage + pager.currentPageOffsetFraction) { i ->
                             scope.launch { pager.animateScrollToPage(i) }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -452,12 +445,16 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                         verticalAlignment = Alignment.Top,
                         modifier = Modifier.fillMaxWidth().animateContentSize(),
                     ) { page ->
-                        val b = bills.months[page]
+                        val b = bills.timeline[page]
+                        val cur = bills.currentIndex
                         BillPage(
                             b, hide, seed = 900 + page * 37,
                             title = "Fatura de ${monthName(b.dueMonth)}",
-                            badge = if (page == 0) dueDay?.let { "🗓️" to "vence ${"%02d".format(it)}/${"%02d".format(b.dueMonth.monthValue)}" } ?: ("🟢" to "aberta")
-                            else "🔁" to "parcelas",
+                            badge = when {
+                                page < cur -> "✅" to "fechada"
+                                page == cur -> dueDay?.let { "🗓️" to "vence ${"%02d".format(it)}/${"%02d".format(b.dueMonth.monthValue)}" } ?: ("🟢" to "aberta")
+                                else -> "🔁" to "parcelas"
+                            },
                         )
                     }
                 }
@@ -471,7 +468,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                     bills.months.forEachIndexed { i, b ->
                         MonthBillRow(b, max, hide, 960 + i * 31) {
                             mode = BillMode.BILLS
-                            scope.launch { pager.scrollToPage(i) }
+                            scope.launch { pager.scrollToPage(bills.currentIndex + i) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
