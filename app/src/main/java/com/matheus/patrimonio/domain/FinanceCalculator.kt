@@ -55,10 +55,14 @@ data class Dashboard(
     val cdiFromBcb: Boolean,
     val monthYieldEstimate: Double,
     val monthYieldToDate: Double,
+    /** Rendimento estimado por dia neste mês. */
+    val dailyYield: Double,
     val monthlyYieldRate: Double,
     val annualYieldRate: Double,
     // Crescimento da reserva
     val reserveHistory: List<MonthPoint>,
+    /** Rendimento estimado em cada mês de [reserveHistory] (mesma ordem; o mês atual é até hoje). */
+    val reserveHistoryYield: List<Double>,
     val avgMonthlyGrowthRate: Double?,
     val avgMonthlyIncrease: Double?,
     val currentMonthChange: Double?,
@@ -237,6 +241,13 @@ object FinanceCalculator {
             MonthPoint(ym, snap ?: reserveAt(end))
         } + MonthPoint(currentMonth, reserve, partial = true)
 
+        // Rendimento de cada mês: saldo do fim do mês anterior × taxa de hoje (no 1º mês, o próprio saldo).
+        // É estimativa: a taxa real de meses passados pode ter sido outra (CDI muda).
+        val historyYield = history.mapIndexed { i, pt ->
+            if (pt.partial) yieldToDate
+            else max(history.getOrNull(i - 1)?.value ?: pt.value, 0.0) * monthlyRate
+        }
+
         val completed = history.filterNot { it.partial }
         val diffs = completed.zipWithNext { a, b -> b.value - a.value }
         val rates = completed.zipWithNext { a, b -> if (a.value > 0) (b.value - a.value) / a.value else null }.filterNotNull()
@@ -317,9 +328,11 @@ object FinanceCalculator {
             cdiFromBcb = sync.cdiAnnual != null,
             monthYieldEstimate = monthYield,
             monthYieldToDate = yieldToDate,
+            dailyYield = monthYield / dim,
             monthlyYieldRate = monthlyRate,
             annualYieldRate = annualRate,
             reserveHistory = history,
+            reserveHistoryYield = historyYield,
             avgMonthlyGrowthRate = avgGrowth,
             avgMonthlyIncrease = avgIncrease,
             currentMonthChange = currentMonthChange,

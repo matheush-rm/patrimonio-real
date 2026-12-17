@@ -258,7 +258,8 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
     SectionCard(
         "Reserva", Icons.Filled.Savings, index = index,
         info = "Tudo que você marcou como reserva em Contas (contas, caixinhas, porquinho).\n" +
-            "O rendimento é bruto e usa a taxa de cada aplicação e o CDI do dia." +
+            "O rendimento é bruto e usa a taxa de cada aplicação e o CDI do dia.\n" +
+            "No gráfico, o rendimento de cada mês é estimado com a taxa de hoje sobre o saldo do mês anterior." +
             (if (d.reserve - d.reserveNet > 0.5) "\nSe resgatar hoje, líquido de IR: ${Fmt.money(d.reserveNet, hide)}." else ""),
     ) {
         AnimatedAmount(d.reserve, { Fmt.money(it, hide) }, MoneyMid)
@@ -273,7 +274,11 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text("Rendeu este mês", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(Fmt.signed(d.monthYieldToDate, hide), style = MaterialTheme.typography.titleLarge, color = Positive)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Fmt.signed(d.monthYieldToDate, hide), style = MaterialTheme.typography.titleLarge, color = Positive)
+                    Spacer(Modifier.width(8.dp))
+                    Pill("${Fmt.signed(d.dailyYield, hide)}/dia", Positive, Positive.copy(alpha = 0.12f))
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("previsto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -310,7 +315,16 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
                 labels = d.reserveHistory.map { Fmt.month(it.month) },
                 format = { Fmt.money(it, hide) },
                 tipTitles = d.reserveHistory.map { Fmt.monthYear(it.month) + if (it.partial) " (até hoje)" else "" },
+                tipExtra = { i -> d.reserveHistoryYield.getOrNull(i)?.let { "${Fmt.signed(it, hide)} de rendimento" } },
             )
+            Spacer(Modifier.height(8.dp))
+            Text("Rendimento por mês", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                d.reserveHistory.zip(d.reserveHistoryYield).forEach { (pt, y) ->
+                    Pill("${Fmt.month(pt.month)} ${Fmt.signed(y, hide)}", Positive, Positive.copy(alpha = 0.12f))
+                }
+            }
         }
     }
 }

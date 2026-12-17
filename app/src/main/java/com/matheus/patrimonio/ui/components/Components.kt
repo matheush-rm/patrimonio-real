@@ -486,6 +486,8 @@ fun LineChart(
     format: (Double) -> String = { Fmt.money(it) },
     tipTitles: List<String> = labels,
     secondaryLabel: String = "sem aportes",
+    /** Linha extra opcional no balão de cada ponto (ex.: quanto rendeu no mês). */
+    tipExtra: ((Int) -> String?)? = null,
 ) {
     if (values.size < 2) return
     val boil = LocalBoil.current
@@ -577,6 +579,7 @@ fun LineChart(
                 val lines = buildList {
                     add(format(values[shown]) to tipFg)
                     sec?.let { s -> add("${format(s[shown])} $secondaryLabel" to tipFg.copy(alpha = 0.7f)) }
+                    tipExtra?.invoke(shown)?.let { add(it to tipFg.copy(alpha = 0.7f)) }
                 }
                 drawTooltip(measurer, p.x, tipTitles.getOrElse(shown) { "" }, lines, tipBg, tipFg, appear, f)
             }
