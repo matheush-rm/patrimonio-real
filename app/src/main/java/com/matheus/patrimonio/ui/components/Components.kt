@@ -40,6 +40,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.roundToInt
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -270,19 +276,40 @@ fun LegendRow(color: Color, label: String, value: String, valueColor: Color = Ma
     }
 }
 
-/** Abas em pílula com destaque animado. */
+/** Abas em pílula: o destaque desliza até a opção tocada, esticando um pouco no caminho. */
 @Composable
 fun <T> SegmentedTabs(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val idx = options.indexOf(selected).coerceAtLeast(0)
+    val pos by animateFloatAsState(idx.toFloat(), spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "glide")
+    val haptic = LocalHapticFeedback.current
+    val primary = MaterialTheme.colorScheme.primary
+    val on = MaterialTheme.colorScheme.onPrimary
+    val off = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
-        Row(Modifier.fillMaxWidth().padding(4.dp)) {
-            options.forEach { o ->
-                val on = o == selected
-                val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, label = "tab")
-                val fg by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, label = "tabfg")
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
+            val w = maxWidth / options.size.coerceAtLeast(1)
+            val travel = abs(pos - pos.roundToInt())
+            Box(Modifier.matchParentSize()) {
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(50)).background(bg).clickable { onSelect(o) }.padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1) }
+                    Modifier.offset(x = w * pos)
+                        .width(w)
+                        .fillMaxHeight()
+                        .graphicsLayer { scaleX = 1f + travel * 0.35f; scaleY = 1f - travel * 0.12f }
+                        .clip(RoundedCornerShape(50))
+                        .background(primary)
+                )
+            }
+            Row(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { i, o ->
+                    val t = (1f - abs(pos - i)).coerceIn(0f, 1f)
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable {
+                            if (o != selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(o)
+                        }.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = lerp(off, on, t), maxLines = 1) }
+                }
             }
         }
     }

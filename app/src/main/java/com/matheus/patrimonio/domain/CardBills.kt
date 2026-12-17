@@ -3,7 +3,6 @@ package com.matheus.patrimonio.domain
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -11,9 +10,10 @@ import kotlin.math.roundToLong
 data class BillPart(val category: Category, val amount: Double)
 
 /**
- * Uma fatura (de um cartão ou somando todos).
+ * Uma fatura (de um cartão ou somando todos), montada com as compras do cartão.
+ * O "saldo" que o banco manda para o cartão não serve aqui: em alguns bancos é o limite usado inteiro (com parcelas futuras).
  * @param parts gasto por categoria, maior primeiro (só categorias com saldo positivo).
- * @param adjustments diferença entre o total e as compras identificadas: IOF, anuidade, créditos, ajustes do banco.
+ * @param adjustments estornos e créditos que não abatem uma categoria (negativo).
  */
 data class Bill(
     val dueMonth: YearMonth,
@@ -30,15 +30,23 @@ data class CardBill(
 )
 
 data class CardBills(
-    /** Fatura aberta, somando os cartões. O total é o que o banco informa. */
+    /** Fatura aberta, somando os cartões. */
     val current: Bill,
     val byCard: List<CardBill>,
     /** Próximas faturas, só com parcelas já contratadas (compras novas ainda vão entrar). */
     val upcoming: List<Bill>,
-    /** Pelo limite do cartão: comprometido − faturas atuais. */
-    val committedFuture: Double,
 ) {
-    val upcomingTotal: Double get() = upcoming.sumOf { it.total }
+    /** Fatura aberta + próximas, na ordem. */
+    val months: List<Bill> get() = listOf(current) + upcoming
+
+    /** Tudo o que ainda vai cair nas faturas: a aberta mais as parcelas futuras, por categoria. */
+    val all: Bill
+        get() {
+            val m = mutableMapOf<Category, Double>()
+            months.forEach { b -> b.parts.forEach { p -> m[p.category] = (m[p.category] ?: 0.0) + p.amount } }
+            val parts = m.map { BillPart(it.key, it.value) }.sortedByDescending { it.amount }
+            return Bill(upcoming.lastOrNull()?.dueMonth ?: current.dueMonth, months.sumOf { it.total }, parts, months.sumOf { it.adjustments })
+        }
 }
 
 object CardBillsCalc {
@@ -114,13 +122,12 @@ object CardBillsCalc {
             }
 
             val now = parts(bills[current].orEmpty())
-            val reported = abs(card.billBalance)
-            val total = if (reported > 0.5) reported else max(bills[current].orEmpty().values.sum(), 0.0)
+            val total = max(bills[current].orEmpty().values.sum(), 0.0)
             byCard += CardBill(
                 card = card,
                 closeDate = closeDay?.let { current.atDay(min(it, current.lengthOfMonth())) },
                 dueDate = due?.let { dueMonth.atDay(min(it.dayOfMonth, dueMonth.lengthOfMonth())) },
-                // Ajuste = o que o banco cobra além das compras vistas (IOF, anuidade) menos estornos e créditos
+                // Estornos/créditos soltos (categoria só com saldo negativo)
                 bill = Bill(dueMonth, total, now, total - now.sumOf { it.amount }),
             )
             for (k in 1..HORIZON) {
@@ -144,16 +151,7 @@ object CardBillsCalc {
             Bill(due0.plusMonths(k.toLong()), p.sumOf { it.amount }, p)
         }.let { l -> l.take(l.indexOfLast { it.total > 0.5 } + 1) }
 
-        val committed = sync.cards.sumOf { c ->
-            val used = if (c.creditLimit != null && c.available != null) c.creditLimit - c.available else null
-            max(used ?: 0.0, abs(c.billBalance))
-        }
-        return CardBills(
-            current = current,
-            byCard = byCard,
-            upcoming = upcoming,
-            committedFuture = max(committed - byCard.sumOf { abs(it.card.billBalance) }, 0.0),
-        )
+        return CardBills(current = current, byCard = byCard, upcoming = upcoming)
     }
 
     private fun parts(m: Map<Category, Double>): List<BillPart> =

@@ -1,6 +1,18 @@
 package com.matheus.patrimonio.ui.screens
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -351,109 +363,175 @@ private fun CategoryRow(c: CategoryTotal, s: MonthSummary, max: Double, hide: Bo
 
 // ---------------------------------------------------------------- Fatura do cartão
 
+private enum class BillMode(val label: String) { MONTHS("Mês a mês"), ALL("Total") }
+
 private fun monthName(ym: YearMonth) = Fmt.monthYear(ym).substringBefore(" ").lowercase()
 
-/** Segmentos da barra: até 6 categorias, "outras" e o que o banco cobra além das compras. */
+/** Segmentos da barra: até 6 categorias e "outras". */
 @Composable
 private fun billSegments(b: Bill): List<Pair<Double, Color>> {
     val top = b.parts.take(6)
     val rest = b.parts.drop(6).sumOf { it.amount }
     return top.map { it.amount to styleOf(it.category).color } +
-        listOfNotNull(
-            (rest to MaterialTheme.colorScheme.outline).takeIf { rest > 0.5 },
-            (b.adjustments to MaterialTheme.colorScheme.outlineVariant).takeIf { b.adjustments > 0.5 },
-        )
+        listOfNotNull((rest to MaterialTheme.colorScheme.outline).takeIf { rest > 0.5 })
 }
 
 @Composable
 private fun BillCard(bills: CardBills, hide: Boolean, index: Int) {
-    val cur = bills.current
-    SectionCard(
-        "Fatura do cartão", Icons.Filled.CreditCard, index = index,
-        info = "A fatura aberta, somando os cartões conectados, separada por categoria.\n" +
-            "• O total é o que o banco informa; as categorias vêm das compras desde o último fechamento, incluindo parcelas de compras antigas.\n" +
-            "• \"IOF, tarifas e outros\" é a diferença entre o total do banco e as compras vistas.\n" +
-            "• Próximas faturas: só as parcelas que você já comprou. Toque num mês para ver as categorias.",
-    ) {
-        Text("Fatura de ${monthName(cur.dueMonth)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AnimatedAmount(cur.total, { Fmt.money(it, hide) }, MoneyMid, modifier = Modifier.weight(1f, fill = false))
-            bills.byCard.singleOrNull()?.dueDate?.let { due ->
-                Spacer(Modifier.width(10.dp))
-                Pill("vence ${Fmt.shortDate(due.toString())}", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = "🗓️")
+    var mode by remember { mutableStateOf(BillMode.MONTHS) }
+    val pager = rememberPagerState { bills.months.size }
+    val scope = rememberCoroutineScope()
+    val dueDay = bills.byCard.singleOrNull()?.dueDate?.dayOfMonth
+
+    SectionCard("Fatura do cartão", Icons.Filled.CreditCard, index = index) {
+        if (bills.upcoming.isNotEmpty()) {
+            SegmentedTabs(BillMode.entries, mode, { it.label }) { mode = it }
+            Spacer(Modifier.height(14.dp))
+        }
+        AnimatedContent(
+            targetState = mode,
+            transitionSpec = {
+                val fwd = targetState.ordinal > initialState.ordinal
+                (slideInHorizontally(tween(280)) { w -> if (fwd) w / 5 else -w / 5 } + fadeIn(tween(280)))
+                    .togetherWith(fadeOut(tween(120)))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "billMode",
+        ) { m ->
+            when (m) {
+                BillMode.MONTHS -> Column {
+                    if (bills.months.size > 1) {
+                        MonthStrip(bills.months, pager.currentPage + pager.currentPageOffsetFraction) { i ->
+                            scope.launch { pager.animateScrollToPage(i) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    HorizontalPager(
+                        state = pager,
+                        pageSpacing = 16.dp,
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    ) { page ->
+                        val b = bills.months[page]
+                        BillPage(
+                            b, hide, seed = 900 + page * 37,
+                            title = "Fatura de ${monthName(b.dueMonth)}",
+                            badge = if (page == 0) dueDay?.let { "🗓️" to "vence ${"%02d".format(it)}/${"%02d".format(b.dueMonth.monthValue)}" } ?: ("🟢" to "aberta")
+                            else "🔁" to "parcelas",
+                        )
+                    }
+                }
+                BillMode.ALL -> Column {
+                    val all = bills.all
+                    BillHeadline("Todas as faturas", all.total, hide, "📅" to "${bills.months.size} meses")
+                    Spacer(Modifier.height(12.dp))
+                    // Cada mês como uma barra por categoria; tocar abre o mês
+                    val max = bills.months.maxOf { it.total }.coerceAtLeast(0.01)
+                    bills.months.forEachIndexed { i, b ->
+                        MonthBillRow(b, max, hide, 960 + i * 31) {
+                            mode = BillMode.MONTHS
+                            scope.launch { pager.scrollToPage(i) }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    BillCategories(all, hide, seedBase = 990)
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        val identified = cur.parts.sumOf { it.amount }
-        if (cur.total > 0.5) {
-            StackBar(billSegments(cur), maxOf(cur.total, identified), seed = 900)
-            Spacer(Modifier.height(10.dp))
-        }
-        if (cur.parts.isEmpty()) {
-            Text("Nenhuma compra nesta fatura ainda.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            var all by remember { mutableStateOf(false) }
-            val shown = if (all) cur.parts else cur.parts.take(5)
-            val max = cur.parts.maxOf { it.amount }.coerceAtLeast(0.01)
-            Column(Modifier.animateContentSize()) {
-                shown.forEachIndexed { i, p -> BillPartRow(p, cur.total.coerceAtLeast(identified), max, hide, i) }
-            }
-            if (cur.parts.size > 5) {
-                TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas as ${cur.parts.size} categorias") }
-            }
-        }
-        if (abs(cur.adjustments) > 1) {
-            LegendRow(
-                MaterialTheme.colorScheme.outlineVariant,
-                if (cur.adjustments > 0) "IOF, tarifas e outros" else "Estornos e créditos",
-                Fmt.signed(cur.adjustments, hide),
-            )
-        }
-        if (bills.byCard.size > 1) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                bills.byCard.forEach { cb ->
-                    Pill(
-                        "${cb.card.institution} · ${Fmt.money(cb.bill.total, hide)}" + (cb.dueDate?.let { " · vence ${Fmt.shortDate(it.toString())}" } ?: ""),
-                        MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+}
+
+/** Faixa de meses com mini barras; o destaque acompanha o arrasto do pager. */
+@Composable
+private fun MonthStrip(months: List<Bill>, position: Float, onPick: (Int) -> Unit) {
+    val itemW = 56.dp
+    val scroll = rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val sel = position.roundToInt()
+    LaunchedEffect(sel) {
+        val px = with(density) { itemW.toPx() }
+        scroll.animateScrollTo(((sel - 2) * px).toInt().coerceAtLeast(0))
+    }
+    val max = months.maxOf { it.total }.coerceAtLeast(0.01)
+    val primary = MaterialTheme.colorScheme.primary
+    Box(Modifier.horizontalScroll(scroll)) {
+        // Destaque que desliza
+        Box(
+            Modifier.offset(x = itemW * position).width(itemW).height(78.dp)
+                .clip(RoundedCornerShape(18.dp)).background(primary.copy(alpha = 0.14f))
+        )
+        Row {
+            months.forEachIndexed { i, b ->
+                val t = (1f - abs(position - i)).coerceIn(0f, 1f)
+                Column(
+                    Modifier.width(itemW).height(78.dp).clip(RoundedCornerShape(18.dp)).clickable { onPick(i) }
+                        .padding(top = 8.dp, bottom = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    val h = (40 * (b.total / max)).toFloat().coerceAtLeast(3f)
+                    Box(
+                        Modifier.width(18.dp).height(h.dp).clip(RoundedCornerShape(6.dp))
+                            .background(lerp(MaterialTheme.colorScheme.outline, primary, t))
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        Fmt.month(b.dueMonth), style = MaterialTheme.typography.labelMedium,
+                        color = lerp(MaterialTheme.colorScheme.onSurfaceVariant, primary, t),
+                        fontWeight = if (t > 0.5f) FontWeight.Bold else null,
                     )
                 }
             }
-        }
-
-        if (bills.upcoming.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
-            Text("Próximas faturas", style = MaterialTheme.typography.titleSmall)
-            Text(
-                "Parcelas que você já comprou. Compras novas entram por cima.",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            val maxUp = bills.upcoming.maxOf { it.total }.coerceAtLeast(0.01)
-            var open by remember { mutableStateOf<Int?>(null) }
-            Column(Modifier.animateContentSize()) {
-                bills.upcoming.forEachIndexed { i, b ->
-                    UpcomingBillRow(b, maxUp, hide, 910 + i * 31, open == i) { open = if (open == i) null else i }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            TileRow {
-                StatTile("Próxima fatura", Fmt.money(bills.upcoming.first().total, hide), accent = MaterialTheme.colorScheme.primary)
-                StatTile(
-                    "Total em parcelas", Fmt.money(bills.upcomingTotal, hide), accent = Coral,
-                    info = "Soma das parcelas que ainda vão cair nas próximas faturas." +
-                        if (bills.committedFuture > 0.5) "\nPelo limite usado, o banco indica ${Fmt.money(bills.committedFuture, hide)} comprometidos além da fatura atual; a diferença costuma ser compra ainda não lançada ou parcela sem número na descrição." else "",
-                )
-            }
-        } else if (bills.committedFuture > 0.5) {
-            Spacer(Modifier.height(6.dp))
-            LegendRow(MaterialTheme.colorScheme.onSurface, "Comprometido nas próximas faturas", Fmt.money(bills.committedFuture, hide))
         }
     }
 }
 
 @Composable
-private fun BillPartRow(p: BillPart, total: Double, max: Double, hide: Boolean, i: Int) {
+private fun BillHeadline(title: String, total: Double, hide: Boolean, badge: Pair<String, String>?) {
+    Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AnimatedAmount(total, { Fmt.money(it, hide) }, MoneyMid, modifier = Modifier.weight(1f, fill = false))
+        badge?.let { (emoji, text) ->
+            Spacer(Modifier.width(10.dp))
+            Pill(text, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = emoji)
+        }
+    }
+}
+
+@Composable
+private fun BillPage(b: Bill, hide: Boolean, seed: Int, title: String, badge: Pair<String, String>?) {
+    Column(Modifier.fillMaxWidth()) {
+        BillHeadline(title, b.total, hide, badge)
+        Spacer(Modifier.height(12.dp))
+        BillCategories(b, hide, seed)
+    }
+}
+
+@Composable
+private fun BillCategories(b: Bill, hide: Boolean, seedBase: Int) {
+    if (b.parts.isEmpty()) {
+        Text("Nenhuma compra ainda 🎉", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val sum = b.parts.sumOf { it.amount }
+    StackBar(billSegments(b), sum, seed = seedBase)
+    Spacer(Modifier.height(8.dp))
+    var all by remember { mutableStateOf(false) }
+    val shown = if (all) b.parts else b.parts.take(5)
+    val max = b.parts.maxOf { it.amount }.coerceAtLeast(0.01)
+    Column(Modifier.animateContentSize()) {
+        shown.forEachIndexed { i, p -> BillPartRow(p, sum, max, hide, seedBase + i) }
+    }
+    if (b.parts.size > 5) {
+        TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas as ${b.parts.size} categorias") }
+    }
+    if (b.adjustments < -1) {
+        LegendRow(Positive, "Estornos e créditos", Fmt.signed(b.adjustments, hide), Positive)
+    }
+}
+
+@Composable
+private fun BillPartRow(p: BillPart, total: Double, max: Double, hide: Boolean, seed: Int) {
     val st = styleOf(p.category)
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         CategoryIcon(p.category, 38.dp)
@@ -464,37 +542,33 @@ private fun BillPartRow(p: BillPart, total: Double, max: Double, hide: Boolean, 
                 Text(Fmt.money(p.amount, hide), style = MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.height(5.dp))
-            ScribbleProgress((p.amount / max).toFloat(), color = st.color, height = 10.dp, seed = 940 + i)
-            Spacer(Modifier.height(3.dp))
-            Text("${Fmt.pct(p.amount / total.coerceAtLeast(0.01), 0)} da fatura", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScribbleProgress((p.amount / max).toFloat(), Modifier.weight(1f), color = st.color, height = 10.dp, seed = seed)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    Fmt.pct(p.amount / total.coerceAtLeast(0.01), 0), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(34.dp), textAlign = TextAlign.End,
+                )
+            }
         }
     }
 }
 
-/** Mês, barra empilhada por categoria (na escala do maior mês) e valor. Tocando abre as categorias. */
+/** Mês, barra empilhada por categoria (na escala do maior mês) e valor. */
 @Composable
-private fun UpcomingBillRow(b: Bill, max: Double, hide: Boolean, seed: Int, expanded: Boolean, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                Fmt.month(b.dueMonth), style = MaterialTheme.typography.labelLarge,
-                color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(42.dp),
-            )
-            // A barra ocupa a fração do maior mês; o resto da linha fica vazio para comparar os meses
-            Row(Modifier.weight(1f)) {
-                val frac = (b.total / max).toFloat().coerceIn(0.02f, 1f)
-                StackBar(billSegments(b), b.total, Modifier.weight(frac), seed = seed, height = 20.dp)
-                if (frac < 1f) Spacer(Modifier.weight(1f - frac))
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(Fmt.money(b.total, hide), style = MaterialTheme.typography.labelLarge)
+private fun MonthBillRow(b: Bill, max: Double, hide: Boolean, seed: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(Fmt.month(b.dueMonth), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(42.dp))
+        Row(Modifier.weight(1f)) {
+            val frac = (b.total / max).toFloat().coerceIn(0.02f, 1f)
+            StackBar(billSegments(b), b.parts.sumOf { it.amount }, Modifier.weight(frac), seed = seed, height = 20.dp)
+            if (frac < 1f) Spacer(Modifier.weight(1f - frac))
         }
-        if (expanded) {
-            Column(Modifier.padding(start = 42.dp, top = 4.dp)) {
-                b.parts.forEach { p -> LegendRow(styleOf(p.category).color, p.category.label, Fmt.money(p.amount, hide)) }
-            }
-        }
+        Spacer(Modifier.width(10.dp))
+        Text(Fmt.money(b.total, hide), style = MaterialTheme.typography.labelLarge)
     }
 }
 

@@ -196,7 +196,8 @@ object FinanceCalculator {
         val otherCash = cash.filterNot { it.inReserve }.sumOf { it.source.balance }
 
         // ---------- Cartão ----------
-        val cardBill = sync.cards.sumOf { abs(it.billBalance) }
+        // Fatura aberta somando as compras dela; o saldo do cartão no banco pode ser o limite usado inteiro
+        val cardBill = CardBillsCalc.compute(sync, today)?.current?.total ?: sync.cards.sumOf { abs(it.billBalance) }
         val cardCommitted = sync.cards.sumOf { c ->
             val used = if (c.creditLimit != null && c.available != null) c.creditLimit - c.available else null
             max(used ?: 0.0, abs(c.billBalance))

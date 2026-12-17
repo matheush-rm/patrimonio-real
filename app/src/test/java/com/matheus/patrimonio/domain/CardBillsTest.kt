@@ -25,7 +25,7 @@ class CardBillsTest {
         assertNull(CardBillsCalc.compute(sync(cards = emptyList()), today))
     }
 
-    @Test fun currentBill_usesBankTotal_andSplitsByCategory() {
+    @Test fun currentBill_sumsItsPurchases_andSplitsByCategory() {
         val b = CardBillsCalc.compute(
             sync(
                 Tx("2026-12-01", 500.0, "Compra antiga", "c", "Groceries"), // fatura anterior
@@ -36,12 +36,11 @@ class CardBillsTest {
             today,
         )!!
         assertEquals(YearMonth.of(2027, 1), b.current.dueMonth)
-        assertEquals(1_000.0, b.current.total, 1e-9)
+        // O saldo do cartão (1.000) é ignorado: a fatura é a soma das compras dela
+        assertEquals(650.0, b.current.total, 1e-9)
         assertEquals(listOf(Category.GROCERIES to 400.0, Category.TRANSPORT to 250.0), b.current.parts.map { it.category to it.amount })
-        assertEquals(350.0, b.current.adjustments, 1e-9)
+        assertEquals(0.0, b.current.adjustments, 1e-9)
         assertEquals(LocalDate.of(2027, 1, 10), b.byCard.single().dueDate)
-        // Limite usado 3.000 − fatura 1.000
-        assertEquals(2_000.0, b.committedFuture, 1e-9)
     }
 
     @Test fun installments_projectIntoNextBills_withoutDoubleCounting() {
@@ -57,6 +56,9 @@ class CardBillsTest {
         assertEquals(listOf(YearMonth.of(2027, 2), YearMonth.of(2027, 3)), b.upcoming.map { it.dueMonth })
         assertEquals(listOf(100.0, 100.0), b.upcoming.map { it.total })
         assertEquals(Category.ELECTRONICS, b.upcoming.first().parts.single().category)
+        // Total = aberta + próximas
+        assertEquals(300.0, b.all.total, 1e-9)
+        assertEquals(3, b.months.size)
     }
 
     @Test fun installments_bankRepeatingPurchaseDate_stillSpreadAcrossBills() {
