@@ -164,8 +164,9 @@ private fun <T> DockTab(item: DockItem<T>, on: Boolean, modifier: Modifier, onCl
         Icon(item.icon, item.label, tint = fg, modifier = Modifier.size(22.dp))
         AnimatedVisibility(
             on,
-            enter = expandHorizontally(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)) + fadeOut(),
+            // Rápido: a gota segue a largura da aba, então uma aba lenta deixava a gota esticada no fim
+            enter = expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 900f)) + fadeIn(tween(160)),
+            exit = shrinkHorizontally(spring(dampingRatio = 0.95f, stiffness = 1200f)) + fadeOut(tween(100)),
         ) {
             Row {
                 Spacer(Modifier.width(8.dp))

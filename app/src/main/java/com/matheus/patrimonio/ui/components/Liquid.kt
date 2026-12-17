@@ -26,8 +26,9 @@ internal class LiquidEdges(val left: Animatable<Float, AnimationVector1D>, val r
     val ready: Boolean get() = !left.value.isNaN() && !right.value.isNaN()
 }
 
-private val lead = spring<Float>(dampingRatio = 0.68f, stiffness = 700f)
-private val trail = spring<Float>(dampingRatio = 0.6f, stiffness = 170f)
+// A de trás atrasa só o bastante para esticar no meio do caminho, sem ficar parada esticada no fim
+private val lead = spring<Float>(dampingRatio = 0.78f, stiffness = 1100f)
+private val trail = spring<Float>(dampingRatio = 0.8f, stiffness = 520f)
 
 /** [index] decide a direção; [ready] = já existe medida (antes disso nada é desenhado). */
 @Composable
