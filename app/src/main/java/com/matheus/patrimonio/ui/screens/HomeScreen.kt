@@ -320,7 +320,8 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
             Text("Rendimento por mês", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                d.reserveHistory.zip(d.reserveHistoryYield).forEach { (pt, y) ->
+                // Mais recente primeiro
+                d.reserveHistory.zip(d.reserveHistoryYield).sortedByDescending { it.first.month }.forEach { (pt, y) ->
                     Pill("${Fmt.month(pt.month)} ${Fmt.signed(y, hide)}", Positive, Positive.copy(alpha = 0.12f))
                 }
             }

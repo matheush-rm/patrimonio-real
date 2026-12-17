@@ -68,17 +68,30 @@ object SyncService {
         return Flow(sourceId, date.toString(), sign * amount, listOfNotNull(t.description, t.category, t.operationType?.lowercase()).joinToString(" · "), t.category.orEmpty())
     }
 
-    private fun investmentFlow(t: PInvTx, sourceId: String): Flow? {
-        val date = toLocalDate(t.date) ?: return null
-        val amount = abs(t.netAmount ?: t.amount ?: t.value ?: return null)
+    /**
+     * Aporte (+) ou resgate (−) numa caixinha/investimento.
+     * Na Nubank as movimentações costumam vir como TRANSFER, às vezes sem movementType
+     * e com netAmount zerado; antes isso era descartado e os aportes/resgates antigos sumiam.
+     */
+    internal fun investmentFlow(t: PInvTx, sourceId: String): Flow? {
+        val date = toLocalDate(t.date) ?: toLocalDate(t.tradeDate) ?: return null
+        val raw = listOfNotNull(t.netAmount, t.amount).firstOrNull { abs(it) > 0.005 }
+            ?: t.value?.let { v -> v * (t.quantity?.takeIf { it > 0 } ?: 1.0) }?.takeIf { abs(it) > 0.005 }
+            ?: return null
+        val type = t.type.orEmpty().uppercase()
+        val movement = t.movementType.orEmpty().uppercase()
+        val desc = t.description.orEmpty().lowercase()
         val sign = when {
-            t.type == "BUY" -> 1.0
-            t.type == "SELL" || t.type == "TAX" -> -1.0
-            t.movementType == "CREDIT" -> 1.0
-            t.movementType == "DEBIT" -> -1.0
+            type == "BUY" -> 1.0
+            type == "SELL" || type == "TAX" -> -1.0
+            movement == "CREDIT" -> 1.0
+            movement == "DEBIT" -> -1.0
+            raw < 0 -> -1.0
+            listOf("resgat", "retir", "saque", "saída", "saida").any { it in desc } -> -1.0
+            listOf("aplica", "aporte", "depósit", "deposit", "guardad", "entrada").any { it in desc } -> 1.0
             else -> return null
         }
-        return Flow(sourceId, date.toString(), sign * amount)
+        return Flow(sourceId, date.toString(), sign * abs(raw), t.description.orEmpty())
     }
 
     suspend fun testCredentials(c: Credentials) = PluggyClient(c).auth()
@@ -179,7 +192,13 @@ object SyncService {
                 // Bruto (igual ao app do banco); líquido guardado à parte
                 val gross = inv.amount ?: inv.balance ?: 0.0
                 val net = inv.balance ?: inv.amountWithdrawal ?: gross
-                if (inv.status == "TOTAL_WITHDRAWAL" || gross <= 0.005) continue
+                val invFlows = runCatching { client.investmentTransactions(inv.id) }.getOrNull()
+                    ?.mapNotNull { investmentFlow(it, inv.id) }
+                    ?.filter { !LocalDate.parse(it.date).isBefore(windowStart) }
+                    .orEmpty()
+                val emptied = inv.status == "TOTAL_WITHDRAWAL" || gross <= 0.005
+                // Zerada e sem movimento na janela: não interessa nem para o histórico
+                if (emptied && invFlows.isEmpty()) continue
                 val cdiPct = inv.rate?.takeIf { inv.rateType.orEmpty().uppercase() in setOf("CDI", "SELIC") }
                 sources += Source(
                     id = inv.id,
@@ -187,14 +206,12 @@ object SyncService {
                     institution = institution,
                     name = inv.name ?: "Investimento",
                     kind = SourceKind.INVESTMENT,
-                    balance = gross,
-                    netBalance = net,
+                    balance = if (emptied) 0.0 else gross,
+                    netBalance = if (emptied) 0.0 else net,
                     rate = RateInfo(cdiPercent = cdiPct, annualRate = inv.annualRate, lastMonthRate = inv.lastMonthRate),
+                    historyOnly = emptied,
                 )
-                runCatching { client.investmentTransactions(inv.id) }.getOrNull()
-                    ?.mapNotNull { investmentFlow(it, inv.id) }
-                    ?.filter { !LocalDate.parse(it.date).isBefore(windowStart) }
-                    ?.let { flows += it }
+                flows += invFlows
             }
         }
 

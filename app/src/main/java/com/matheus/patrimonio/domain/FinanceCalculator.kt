@@ -2,7 +2,6 @@ package com.matheus.patrimonio.domain
 
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.ln
@@ -189,13 +188,15 @@ object FinanceCalculator {
         val windowStart = runCatching { LocalDate.parse(sync.windowStart) }.getOrElse { today.minusMonths(6) }
 
         // ---------- Fontes ----------
-        val views = sync.sources.map { s ->
+        val allViews = sync.sources.map { s ->
             val inRes = isInReserve(s, prefs[s.id])
             val r = if (s.kind == SourceKind.CREDIT_CARD) 0.0 else monthlyRate(s, prefs[s.id], cdi)
             SourceView(s, inRes, r, if (inRes) max(s.balance, 0.0) * r else 0.0)
         }
+        // Caixinhas zeradas só servem para o histórico
+        val views = allViews.filterNot { it.source.historyOnly }
+        val reserveViews = allViews.filter { it.inReserve && it.source.kind != SourceKind.CREDIT_CARD }
         val cash = views.filter { it.source.kind != SourceKind.CREDIT_CARD }
-        val reserveViews = cash.filter { it.inReserve }
         val reserve = reserveViews.sumOf { it.source.balance }
         val reserveNet = reserveViews.sumOf { it.source.netBalance ?: it.source.balance }
         val otherCash = cash.filterNot { it.inReserve }.sumOf { it.source.balance }
@@ -217,36 +218,21 @@ object FinanceCalculator {
         val annualRate = (1 + monthlyRate).pow(12) - 1
 
         // ---------- Histórico da reserva ----------
-        val flowsBySource = sync.flows.groupBy { it.sourceId }
         val snapshots = state.snapshots.mapNotNull { s -> runCatching { LocalDate.parse(s.date) to s }.getOrNull() }
-
-        fun reserveAt(d: LocalDate): Double = reserveViews.sumOf { v ->
-            val after = flowsBySource[v.source.id].orEmpty()
-                .filter { runCatching { LocalDate.parse(it.date) }.getOrNull()?.isAfter(d) == true }
-                .sumOf { it.amount }
-            val base = v.source.balance - after
-            val discounted = if (v.source.kind == SourceKind.CHECKING || v.monthlyRate <= 0) base else {
-                val months = ChronoUnit.DAYS.between(d, today) / 30.4375
-                base / (1 + v.monthlyRate).pow(months)
-            }
-            max(discounted, 0.0)
-        }
-
         val pastMonths = (6 downTo 1).map { currentMonth.minusMonths(it.toLong()) }
+        val past = ReserveHistory.rebuild(reserveViews, sync.flows, today, windowStart)
+
         val history = pastMonths.mapNotNull { ym ->
             val end = ym.atEndOfMonth()
             if (end.isBefore(windowStart)) return@mapNotNull null
             val snap = snapshots.filter { (d, _) -> !d.isAfter(end) && !d.isBefore(end.minusDays(3)) }
                 .maxByOrNull { it.first }?.second?.reserve
-            MonthPoint(ym, snap ?: reserveAt(end))
+            MonthPoint(ym, snap ?: past.balanceAt(end))
         } + MonthPoint(currentMonth, reserve, partial = true)
 
-        // Rendimento de cada mês: saldo do fim do mês anterior × taxa de hoje (no 1º mês, o próprio saldo).
-        // É estimativa: a taxa real de meses passados pode ter sido outra (CDI muda).
-        val historyYield = history.mapIndexed { i, pt ->
-            if (pt.partial) yieldToDate
-            else max(history.getOrNull(i - 1)?.value ?: pt.value, 0.0) * monthlyRate
-        }
+        // Rendimento de cada mês: somado dia a dia sobre o saldo reconstruído (aportes e
+        // resgates no meio do mês contam). Ainda é estimativa: usa a taxa de hoje.
+        val historyYield = history.map { pt -> if (pt.partial) yieldToDate else past.yieldIn(pt.month) }
 
         val completed = history.filterNot { it.partial }
         val diffs = completed.zipWithNext { a, b -> b.value - a.value }

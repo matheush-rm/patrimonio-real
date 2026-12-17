@@ -74,6 +74,11 @@ data class Source(
     /** Saldo líquido de IR/IOF (só investimentos). */
     val netBalance: Double? = null,
     val rate: RateInfo = RateInfo(),
+    /**
+     * Caixinha resgatada/zerada: não aparece nas telas, mas entra na reconstrução do
+     * histórico da reserva (senão o dinheiro que ela tinha some dos meses passados).
+     */
+    val historyOnly: Boolean = false,
 )
 
 @Serializable

@@ -86,7 +86,10 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val amount: Double? = null,
     val netAmount: Double? = null,
     val value: Double? = null,
+    val quantity: Double? = null,
     val date: String? = null,
+    val tradeDate: String? = null,
+    val description: String? = null,
 )
 @Serializable data class PError(val message: String? = null)
 @Serializable data class PTxPageV2(val results: List<PTransaction> = emptyList(), val next: String? = null)
