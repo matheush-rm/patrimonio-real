@@ -40,12 +40,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.roundToInt
 import kotlin.math.abs
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -276,40 +278,44 @@ fun LegendRow(color: Color, label: String, value: String, valueColor: Color = Ma
     }
 }
 
-/** Abas em pílula: o destaque desliza até a opção tocada, esticando um pouco no caminho. */
+/** Abas em pílula com contorno rabiscado (como o menu de baixo) e destaque líquido que desliza até a opção tocada. */
 @Composable
 fun <T> SegmentedTabs(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val idx = options.indexOf(selected).coerceAtLeast(0)
-    val pos by animateFloatAsState(idx.toFloat(), spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "glide")
+    val n = options.size.coerceAtLeast(1)
     val haptic = LocalHapticFeedback.current
+    val boil = LocalBoil.current
     val primary = MaterialTheme.colorScheme.primary
+    val outline = primary.copy(alpha = 0.35f)
     val on = MaterialTheme.colorScheme.onPrimary
     val off = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
-            val w = maxWidth / options.size.coerceAtLeast(1)
-            val travel = abs(pos - pos.roundToInt())
-            Box(Modifier.matchParentSize()) {
-                Box(
-                    Modifier.offset(x = w * pos)
-                        .width(w)
-                        .fillMaxHeight()
-                        .graphicsLayer { scaleX = 1f + travel * 0.35f; scaleY = 1f - travel * 0.12f }
-                        .clip(RoundedCornerShape(50))
-                        .background(primary)
-                )
+    var widthPx by remember { mutableFloatStateOf(0f) }
+    val w = widthPx / n
+    val edges = rememberLiquidEdges(idx, idx * w, (idx + 1) * w, widthPx > 0f)
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .drawWithContent {
+                drawContent()
+                roughPill(boil.value, outline, 517)
             }
-            Row(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { i, o ->
-                    val t = (1f - abs(pos - i)).coerceIn(0f, 1f)
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable {
-                            if (o != selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(o)
-                        }.padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = lerp(off, on, t), maxLines = 1) }
-                }
+            .padding(5.dp)
+            .onSizeChanged { widthPx = it.width.toFloat() }
+            .drawBehind { drawLiquid(edges.left.value, edges.right.value, w, primary) }
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, o ->
+                // A cor do texto acompanha o centro da gota
+                val center = if (edges.ready) (edges.left.value + edges.right.value) / 2 else (idx + 0.5f) * w
+                val t = if (w > 0f) (1f - abs(center - (i + 0.5f) * w) / w).coerceIn(0f, 1f) else if (i == idx) 1f else 0f
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable {
+                        if (o != selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(o)
+                    }.padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = lerp(off, on, t), maxLines = 1) }
             }
         }
     }
