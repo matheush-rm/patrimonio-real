@@ -44,6 +44,14 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val balance: Double? = null,
     val creditData: PCreditData? = null,
 )
+/** Dados extras de compras no cartão (parcelas). Nem todo banco manda. */
+@Serializable data class PCreditCardMetadata(
+    val installmentNumber: Int? = null,
+    val totalInstallments: Int? = null,
+    val totalAmount: Double? = null,
+    val purchaseDate: String? = null,
+    val billId: String? = null,
+)
 @Serializable data class PTransaction(
     val id: String,
     val description: String? = null,
@@ -54,6 +62,7 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     /** Ex.: PAGAMENTO_FATURA, ESTORNO, CASHBACK. */
     val operationType: String? = null,
     val status: String? = null,
+    val creditCardMetadata: PCreditCardMetadata? = null,
 )
 @Serializable data class PInvestment(
     val id: String,

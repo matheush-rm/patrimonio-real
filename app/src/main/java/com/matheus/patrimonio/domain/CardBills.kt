@@ -1,0 +1,162 @@
+package com.matheus.patrimonio.domain
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+
+data class BillPart(val category: Category, val amount: Double)
+
+/**
+ * Uma fatura (de um cartão ou somando todos).
+ * @param parts gasto por categoria, maior primeiro (só categorias com saldo positivo).
+ * @param adjustments diferença entre o total e as compras identificadas: IOF, anuidade, créditos, ajustes do banco.
+ */
+data class Bill(
+    val dueMonth: YearMonth,
+    val total: Double,
+    val parts: List<BillPart>,
+    val adjustments: Double = 0.0,
+)
+
+data class CardBill(
+    val card: CardInfo,
+    val closeDate: LocalDate?,
+    val dueDate: LocalDate?,
+    val bill: Bill,
+)
+
+data class CardBills(
+    /** Fatura aberta, somando os cartões. O total é o que o banco informa. */
+    val current: Bill,
+    val byCard: List<CardBill>,
+    /** Próximas faturas, só com parcelas já contratadas (compras novas ainda vão entrar). */
+    val upcoming: List<Bill>,
+    /** Pelo limite do cartão: comprometido − faturas atuais. */
+    val committedFuture: Double,
+) {
+    val upcomingTotal: Double get() = upcoming.sumOf { it.total }
+}
+
+object CardBillsCalc {
+
+    private const val HORIZON = 12
+
+    /** Mês em que fecha a fatura que recebe uma compra feita em [d]. Compra no dia do fechamento vai para a próxima. */
+    fun closeMonthOf(d: LocalDate, closeDay: Int?): YearMonth {
+        val ym = YearMonth.from(d)
+        if (closeDay == null) return ym
+        val close = ym.atDay(min(closeDay, ym.lengthOfMonth()))
+        return if (d.isBefore(close)) ym else ym.plusMonths(1)
+    }
+
+    private data class Inst(val number: Int, val total: Int)
+
+    private fun installmentOf(t: Tx): Inst? {
+        if (t.installmentNumber != null && t.totalInstallments != null) return Inst(t.installmentNumber, t.totalInstallments)
+        val s = Ledger.installment(t.description) ?: return null
+        val (a, b) = s.split("/").map { it.toInt() }
+        return Inst(a, b)
+    }
+
+    fun compute(sync: SyncData, today: LocalDate): CardBills? {
+        if (sync.cards.isEmpty()) return null
+        val byCard = mutableListOf<CardBill>()
+        val upcomingByOffset = Array(HORIZON + 1) { mutableMapOf<Category, Double>() }
+        var firstDue: YearMonth? = null
+
+        for (card in sync.cards) {
+            val close = card.closeDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val due = card.dueDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val closeDay = close?.dayOfMonth
+            // Quantos meses depois do fechamento a fatura vence (fecha dia 3 e vence dia 10 = 0; fecha 25 e vence 5 = 1)
+            val dueOffset: Long = when {
+                close != null && due != null -> ChronoUnit.MONTHS.between(YearMonth.from(close), YearMonth.from(due)).coerceIn(0, 2)
+                closeDay != null -> if (due != null && due.dayOfMonth > closeDay) 0 else 1
+                else -> 1
+            }
+            val current = closeMonthOf(today, closeDay)
+            val dueMonth = current.plusMonths(dueOffset)
+            if (firstDue == null || dueMonth.isBefore(firstDue)) firstDue = dueMonth
+
+            val bills = mutableMapOf<YearMonth, MutableMap<Category, Double>>()
+            fun add(ym: YearMonth, c: Category, v: Double) {
+                val m = bills.getOrPut(ym) { mutableMapOf() }
+                m[c] = (m[c] ?: 0.0) + v
+            }
+
+            val txs = sync.cardTxs.filter { it.sourceId == card.sourceId }
+                .mapNotNull { t -> runCatching { LocalDate.parse(t.date) }.getOrNull()?.let { it to t } }
+
+            // Parcelas: cada compra parcelada vira um grupo; a parcela n cai n−n0 faturas depois da primeira vista.
+            // Assim funciona tanto para banco que lança cada parcela no mês dela quanto para quem repete a data da compra.
+            val (inst, single) = txs.partition { (_, t) -> t.amount > 0 && installmentOf(t) != null }
+            single.forEach { (d, t) -> add(closeMonthOf(d, closeDay), Ledger.cardCategory(t), t.amount) }
+
+            inst.groupBy { (_, t) ->
+                val i = installmentOf(t)!!
+                Triple(InsightsCalc.merchant(t.description).lowercase(), i.total, t.amount.roundToLong())
+            }.forEach { (key, list) ->
+                val total = key.second
+                val seen = list.map { (d, t) -> Triple(installmentOf(t)!!.number, d, t) }.distinctBy { it.first }.sortedBy { it.first }
+                val (n0, d0, _) = seen.first()
+                val anchor = closeMonthOf(d0, closeDay)
+                val cat = Ledger.cardCategory(seen.last().third)
+                val amount = seen.last().third.amount
+                seen.forEach { (n, _, t) -> add(anchor.plusMonths((n - n0).toLong()), cat, t.amount) }
+                for (n in seen.last().first + 1..total) {
+                    val ym = anchor.plusMonths((n - n0).toLong())
+                    if (!ym.isBefore(current)) add(ym, cat, amount)
+                }
+            }
+
+            val now = parts(bills[current].orEmpty())
+            val reported = abs(card.billBalance)
+            val total = if (reported > 0.5) reported else max(bills[current].orEmpty().values.sum(), 0.0)
+            byCard += CardBill(
+                card = card,
+                closeDate = closeDay?.let { current.atDay(min(it, current.lengthOfMonth())) },
+                dueDate = due?.let { dueMonth.atDay(min(it.dayOfMonth, dueMonth.lengthOfMonth())) },
+                // Ajuste = o que o banco cobra além das compras vistas (IOF, anuidade) menos estornos e créditos
+                bill = Bill(dueMonth, total, now, total - now.sumOf { it.amount }),
+            )
+            for (k in 1..HORIZON) {
+                bills[current.plusMonths(k.toLong())]?.forEach { (c, v) ->
+                    upcomingByOffset[k][c] = (upcomingByOffset[k][c] ?: 0.0) + v
+                }
+            }
+        }
+
+        val due0 = firstDue!!
+        val currentParts = mutableMapOf<Category, Double>()
+        byCard.forEach { cb -> cb.bill.parts.forEach { p -> currentParts[p.category] = (currentParts[p.category] ?: 0.0) + p.amount } }
+        val current = Bill(
+            dueMonth = due0,
+            total = byCard.sumOf { it.bill.total },
+            parts = parts(currentParts),
+            adjustments = byCard.sumOf { it.bill.adjustments },
+        )
+        val upcoming = (1..HORIZON).map { k ->
+            val p = parts(upcomingByOffset[k])
+            Bill(due0.plusMonths(k.toLong()), p.sumOf { it.amount }, p)
+        }.let { l -> l.take(l.indexOfLast { it.total > 0.5 } + 1) }
+
+        val committed = sync.cards.sumOf { c ->
+            val used = if (c.creditLimit != null && c.available != null) c.creditLimit - c.available else null
+            max(used ?: 0.0, abs(c.billBalance))
+        }
+        return CardBills(
+            current = current,
+            byCard = byCard,
+            upcoming = upcoming,
+            committedFuture = max(committed - byCard.sumOf { abs(it.card.billBalance) }, 0.0),
+        )
+    }
+
+    private fun parts(m: Map<Category, Double>): List<BillPart> =
+        m.filter { it.value > 0.5 }.map { BillPart(it.key, it.value) }
+            .sortedWith(compareByDescending<BillPart> { it.amount }.thenBy { it.category.ordinal })
+}
