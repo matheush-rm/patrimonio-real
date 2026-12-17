@@ -91,7 +91,16 @@ data class CardInfo(
 
 /** Gasto líquido no cartão: positivo = compra, negativo = estorno. Pagamentos de fatura ficam de fora. */
 @Serializable
-data class Tx(val date: String, val amount: Double, val description: String = "", val sourceId: String = "", val category: String = "")
+data class Tx(
+    val date: String,
+    val amount: Double,
+    val description: String = "",
+    val sourceId: String = "",
+    val category: String = "",
+    /** Parcela informada pelo banco (ex.: 2 de 5). Sem isso, o app tenta ler da descrição. */
+    val installmentNumber: Int? = null,
+    val totalInstallments: Int? = null,
+)
 
 /** Movimentação de uma conta/investimento: positivo = entrou dinheiro nela. */
 @Serializable

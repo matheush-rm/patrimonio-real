@@ -130,9 +130,7 @@ object Ledger {
             val date = runCatching { LocalDate.parse(t.date) }.getOrNull() ?: continue
             if (date.isAfter(today)) continue
             val src = byId[t.sourceId]
-            // Estorno de uma compra abate o gasto da própria categoria; cashback é entrada.
-            var cat = categorize(t.category, t.description, expense = true)
-            if (t.amount < 0 && (cat == Category.OTHER_EXPENSE || cat == Category.REFUND || "cashback" in t.category.lowercase())) cat = Category.REFUND
+            val cat = cardCategory(t)
             entries += Entry(
                 date = date,
                 amount = -t.amount,
@@ -142,7 +140,7 @@ object Ledger {
                 origin = EntryOrigin.CARD,
                 institution = src?.institution.orEmpty(),
                 sourceName = src?.name ?: "Cartão",
-                installment = installment(t.description),
+                installment = t.installmentNumber?.let { "$it/${t.totalInstallments}" } ?: installment(t.description),
             )
         }
 
@@ -188,6 +186,12 @@ object Ledger {
             MonthTotals(ym, incomeOf(l), expenseOf(l), partial = ym == current)
         }
         return FinanceView(today, sorted, months, history)
+    }
+
+    /** Categoria de uma compra do cartão. Estorno abate o gasto da própria categoria; cashback é entrada. */
+    fun cardCategory(t: Tx): Category {
+        val cat = categorize(t.category, t.description, expense = true)
+        return if (t.amount < 0 && (cat == Category.OTHER_EXPENSE || cat == Category.REFUND || "cashback" in t.category.lowercase())) Category.REFUND else cat
     }
 
     fun incomeOf(l: List<Entry>): Double = l.filter { it.category.type == CategoryType.INCOME }.sumOf { it.amount }

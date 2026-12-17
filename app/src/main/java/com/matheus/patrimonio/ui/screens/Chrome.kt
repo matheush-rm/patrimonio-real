@@ -70,7 +70,7 @@ internal fun PurpleHeader(content: @Composable ColumnScope.() -> Unit) {
             .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
     ) {
         HeaderDoodles(Modifier.matchParentSize())
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 22.dp), content = content)
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 22.dp), content = content)
     }
 }
 

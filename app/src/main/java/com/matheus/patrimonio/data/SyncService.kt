@@ -45,7 +45,14 @@ object SyncService {
             "pgto fatura" in d || "credit card payment" in cat ||
             (raw < 0 && ("pagamento" in d || "pgto" in d))
         if (isBillPayment) return null
-        return Tx(date.toString(), raw, desc, sourceId, t.category.orEmpty())
+        val meta = t.creditCardMetadata
+        val total = meta?.totalInstallments?.takeIf { it in 2..48 }
+        val number = meta?.installmentNumber?.takeIf { total != null && it in 1..total }
+        return Tx(
+            date.toString(), raw, desc, sourceId, t.category.orEmpty(),
+            installmentNumber = number,
+            totalInstallments = number?.let { total },
+        )
     }
 
     private fun bankFlow(t: PTransaction, sourceId: String): Flow? {

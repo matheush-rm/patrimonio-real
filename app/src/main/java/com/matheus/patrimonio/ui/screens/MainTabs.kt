@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.AiPrompt
 import com.matheus.patrimonio.domain.AiTopic
+import com.matheus.patrimonio.domain.CardBillsCalc
 import com.matheus.patrimonio.domain.InsightsCalc
 import com.matheus.patrimonio.domain.Ledger
 import com.matheus.patrimonio.domain.ZONE
@@ -53,6 +54,7 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
         sync?.let { runCatching { Ledger.build(it, ui.local, today) }.getOrNull() }
     }
     val insights = remember(sync, today) { sync?.let { runCatching { InsightsCalc.compute(it, today) }.getOrNull() } }
+    val bills = remember(sync, today) { sync?.let { runCatching { CardBillsCalc.compute(it, today) }.getOrNull() } }
     // Mês escolhido em Finanças; vale também para o que a IA de finanças recebe
     var monthIso by rememberSaveable { mutableStateOf<String?>(null) }
     val month = monthIso?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
@@ -75,6 +77,7 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
                     view = view,
                     summary = summary,
                     insights = insights,
+                    bills = bills,
                     onMonth = { monthIso = it.toString() },
                     onRefresh = { vm.refresh(force = true) },
                     onToggleHide = vm::toggleHide,

@@ -191,7 +191,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
             ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 120.dp, seed = 7)
             if (d != null) {
                 Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeaderStat("🐷", "Reserva", Fmt.money(d.reserve, hide))
                     HeaderStat("💳", "Cartão", "−" + Fmt.money(d.cardCommitted, hide))
                 }
