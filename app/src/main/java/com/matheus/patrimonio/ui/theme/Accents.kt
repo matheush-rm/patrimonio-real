@@ -95,6 +95,9 @@ enum class AppAccent(
         SANTANDER, SLAY -> DarkBase.GRAPHITE
     }
 
+    /** Texto escuro no topo: a barra de status também precisa de ícones escuros. */
+    val darkHeaderText: Boolean get() = relativeLuminance(onBrand) < 0.5
+
     companion object {
         /** Cor de quem nunca escolheu: o laranja que o app já usava. */
         val DEFAULT = INTER
@@ -129,4 +132,39 @@ enum class DarkBase(val tones: NeutralTones) {
     WARM(NeutralTones(0xFF11100F, 0xFF191716, 0xFF24211F, 0xFF38332F, 0xFFF0ECE9, 0xFFB9B1AA)),
     /** Grafite / Carbon neutro. */
     GRAPHITE(NeutralTones(0xFF0F0F10, 0xFF18181A, 0xFF232326, 0xFF37373B, 0xFFEEEEF0, 0xFFAEAEB3)),
+}
+
+/** Tema claro, escuro ou o que o celular estiver usando. */
+enum class ThemeMode(val key: String, val label: String) {
+    SYSTEM("sistema", "Seguir o celular"),
+    LIGHT("claro", "Claro"),
+    DARK("escuro", "Escuro");
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        val DEFAULT = SYSTEM
+
+        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
+/** Luminância relativa (WCAG) de uma cor ARGB. */
+fun relativeLuminance(argb: Long): Double {
+    fun channel(shift: Int): Double {
+        val c = ((argb shr shift) and 0xFF) / 255.0
+        return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+}
+
+/** Contraste WCAG entre duas cores ARGB (1 a 21). */
+fun contrastRatio(a: Long, b: Long): Double {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
 }
