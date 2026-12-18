@@ -29,9 +29,9 @@ kotlin {
             kotlin.exclude { el ->
                 val f = el.file
                 // Format.kt já vem do web/core; a tela de bloqueio usa biometria do Android;
-                // PasteButton.kt tem a versão web em web/src (o botão Colar).
+                // TextEntryField.kt tem a versão web em web/src (campo do navegador, com Colar nativo).
                 f.path.startsWith(appSrc.path) &&
-                    (f.name == "Format.kt" || f.name == "LockScreen.kt" || f.name == "PasteButton.kt")
+                    (f.name == "Format.kt" || f.name == "LockScreen.kt" || f.name == "TextEntryField.kt")
             }
             dependencies {
                 implementation(project(":web:core"))

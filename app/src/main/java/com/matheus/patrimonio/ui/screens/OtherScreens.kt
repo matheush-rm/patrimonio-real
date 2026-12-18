@@ -82,7 +82,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.SourceGroup
@@ -101,8 +100,8 @@ import com.matheus.patrimonio.ui.components.Pill
 import com.matheus.patrimonio.ui.components.ScribbleLoader
 import com.matheus.patrimonio.ui.components.ScribbleProgress
 import com.matheus.patrimonio.ui.components.SectionCard
+import com.matheus.patrimonio.ui.components.TextEntryField
 import com.matheus.patrimonio.ui.components.draftsFrom
-import com.matheus.patrimonio.ui.components.pasteButton
 import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.Positive
@@ -169,12 +168,10 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
         ) {
             Pill("Fica só no seu celular", Positive, Positive.copy(alpha = 0.12f), leading = "🔒")
             Spacer(Modifier.height(14.dp))
-            OutlinedTextField(clientId, { clientId = it }, label = { Text("Client ID") }, singleLine = true, shape = FieldShape, trailingIcon = pasteButton { clientId = it }, modifier = Modifier.fillMaxWidth())
+            TextEntryField(clientId, { clientId = it }, label = "Client ID", shape = FieldShape, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                secret, { secret = it }, label = { Text("Client Secret") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                trailingIcon = pasteButton { secret = it },
+            TextEntryField(
+                secret, { secret = it }, label = "Client Secret", password = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 shape = FieldShape, modifier = Modifier.fillMaxWidth(),
             )
@@ -532,11 +529,10 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             "Credenciais da Pluggy", Icons.Filled.Lock, index = 2,
             info = "Só preencha para trocar. As atuais continuam cifradas no aparelho e nunca aparecem aqui.",
         ) {
-            OutlinedTextField(clientId, { clientId = it }, label = { Text("Novo Client ID") }, singleLine = true, shape = FieldShape, trailingIcon = pasteButton { clientId = it }, modifier = Modifier.fillMaxWidth())
+            TextEntryField(clientId, { clientId = it }, label = "Novo Client ID", shape = FieldShape, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                secret, { secret = it }, label = { Text("Novo Client Secret") }, singleLine = true, shape = FieldShape,
-                visualTransformation = PasswordVisualTransformation(), trailingIcon = pasteButton { secret = it },
+            TextEntryField(
+                secret, { secret = it }, label = "Novo Client Secret", password = true, shape = FieldShape,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
