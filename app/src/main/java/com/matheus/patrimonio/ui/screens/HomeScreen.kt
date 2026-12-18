@@ -163,7 +163,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
     var showBanks by remember { mutableStateOf(false) }
     BrandHeader {
             TopBar(
-                ui, "Olá, Matheus",
+                ui, "",
                 onProfile = { onNavigate(Screen.SOURCES) },
                 onToggleHide = onToggleHide,
                 onRefresh = onRefresh,

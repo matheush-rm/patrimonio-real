@@ -75,22 +75,28 @@ enum class AppAccent(
         brand = 0xFFA8DAF7, brandDeep = 0xFF6BB9EA, onBrand = 0xFF0B3150, projected = 0xFFA8DAF7,
         light = AccentTones(0xFF2A78AD, 0xFFFFFFFF, 0xFF1D5F8C, 0xFFE1F2FD, 0xFF0B3A5C),
         dark = AccentTones(0xFF9ED3F5, 0xFF08304D, 0xFFC6E6FA, 0xFF164A6E, 0xFFD6EEFD),
+    ),
+    UNICLASS(
+        "uniclass", "Azul Itaú Uniclass",
+        brand = 0xFF003399, brandDeep = 0xFF00236B, onBrand = 0xFFFFFFFF, projected = 0xFF8FA8E8,
+        light = AccentTones(0xFF003399, 0xFFFFFFFF, 0xFF00236B, 0xFFE3EAFB, 0xFF001A52),
+        dark = AccentTones(0xFF9DB6FF, 0xFF001A52, 0xFFC3D3FF, 0xFF16357A, 0xFFDCE4FF),
     );
 
     /** Branco levemente tingido do tema claro, igual ao de antes. */
     val lightNeutrals: Neutrals get() = when (this) {
         NUBANK, INTER, CASCA -> Neutrals.WARM
-        BB, SLAY, BEAR -> Neutrals.BLUE
+        BB, SLAY, BEAR, UNICLASS -> Neutrals.BLUE
         SANTANDER -> Neutrals.SLATE
         PICPAY -> Neutrals.PINE
     }
 
     /**
-     * Preto do tema escuro, nas três bases que o Matheus definiu: fria para azul bebê, roxo e verde,
+     * Preto do tema escuro, nas três bases que o Matheus definiu: fria para os azuis, roxo e verde,
      * quente para marrom, laranja e amarelo, e grafite neutro para vermelho e rosa.
      */
     val darkBase: DarkBase get() = when (this) {
-        BEAR, NUBANK, PICPAY -> DarkBase.COOL
+        BEAR, NUBANK, PICPAY, UNICLASS -> DarkBase.COOL
         CASCA, INTER, BB -> DarkBase.WARM
         SANTANDER, SLAY -> DarkBase.GRAPHITE
     }

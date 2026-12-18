@@ -17,12 +17,14 @@ import com.matheus.patrimonio.domain.ZONE
 import com.matheus.patrimonio.ui.components.ItemDraft
 import com.matheus.patrimonio.ui.components.draftsToItems
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -170,43 +172,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh(force = false)
     }
 
+    /** A atualização em andamento; só uma por vez. */
+    private var refreshJob: Job? = null
+
     /** force = puxar para atualizar: sempre pede dados novos ao banco. */
     fun refresh(force: Boolean) {
-        if (_ui.value.syncing) return
-        viewModelScope.launch {
-            val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
-            val found = SyncService.discoverItems(creds)
-            if (found != null) {
-                val merged = mergeItems(_ui.value.local.items, found)
-                if (merged.size != _ui.value.local.items.size) mutate { it.copy(items = merged) }
-            }
-            val items = _ui.value.local.items
-            if (items.isEmpty()) return@launch
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            // O indicador aparece na hora, antes de qualquer chamada de rede.
             _ui.update { it.copy(syncing = true, syncStep = "Atualizando…", error = null) }
-            val result = runCatching {
-                SyncService.sync(creds, items, if (force) Duration.ZERO else Duration.ofHours(2)) { step ->
-                    _ui.update { it.copy(syncStep = step) }
+            try {
+                val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
+                val found = SyncService.discoverItems(creds)
+                if (found != null) {
+                    val merged = mergeItems(_ui.value.local.items, found)
+                    if (merged.size != _ui.value.local.items.size) mutate { it.copy(items = merged) }
                 }
-            }
-            result.onSuccess { data ->
-                mutate { st ->
-                    val withData = st.copy(lastSync = data)
-                    val d = compute(withData)
-                    if (d == null) withData else {
-                        val today = LocalDate.now(ZONE).toString()
-                        val snaps = (st.snapshots.filterNot { it.date == today } +
-                            Snapshot(today, d.reserve, d.cardCommitted)).sortedBy { it.date }.takeLast(1200)
-                        withData.copy(snapshots = snaps)
+                val items = _ui.value.local.items
+                if (items.isEmpty()) return@launch
+                // Se a Pluggy ou um banco travar, o indicador não fica girando para sempre.
+                val result = withTimeoutOrNull(SYNC_LIMIT_MS) {
+                    runCatching {
+                        SyncService.sync(creds, items, if (force) Duration.ZERO else Duration.ofHours(2)) { step ->
+                            _ui.update { it.copy(syncStep = step) }
+                        }
                     }
                 }
-                _ui.update { it.copy(syncing = false, syncStep = null) }
-            }.onFailure { e ->
-                _ui.update {
-                    it.copy(
-                        syncing = false, syncStep = null,
-                        error = (e.message ?: "Falha ao atualizar") + if (it.local.lastSync != null) " · mostrando os últimos dados salvos." else "",
-                    )
+                val saved = if (_ui.value.local.lastSync != null) " · mostrando os últimos dados salvos." else ""
+                when {
+                    result == null -> _ui.update { it.copy(error = "A atualização demorou demais e foi interrompida$saved") }
+                    result.isFailure -> _ui.update {
+                        it.copy(error = (result.exceptionOrNull()?.message ?: "Falha ao atualizar") + saved)
+                    }
+                    else -> {
+                        val data = result.getOrThrow()
+                        mutate { st ->
+                            val withData = st.copy(lastSync = data)
+                            val d = compute(withData)
+                            if (d == null) withData else {
+                                val today = LocalDate.now(ZONE).toString()
+                                val snaps = (st.snapshots.filterNot { it.date == today } +
+                                    Snapshot(today, d.reserve, d.cardCommitted)).sortedBy { it.date }.takeLast(1200)
+                                withData.copy(snapshots = snaps)
+                            }
+                        }
+                    }
                 }
+            } finally {
+                // Sai sempre, mesmo se algo der errado no meio.
+                _ui.update { it.copy(syncing = false, syncStep = null) }
             }
         }
     }
@@ -245,3 +259,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+/** Tempo máximo de uma atualização inteira; depois disso ela para e o app mostra os dados salvos. */
+private const val SYNC_LIMIT_MS = 3 * 60 * 1000L

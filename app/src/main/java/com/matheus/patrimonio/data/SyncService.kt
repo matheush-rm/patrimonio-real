@@ -21,6 +21,9 @@ import java.time.YearMonth
 import kotlin.math.abs
 
 object SyncService {
+    /** Quanto esperar os bancos depois de pedir dados novos. */
+    private val BANK_WAIT: Duration = Duration.ofSeconds(45)
+
 
     fun toLocalDate(raw: String?): LocalDate? {
         if (raw.isNullOrBlank()) return null
@@ -135,13 +138,15 @@ object SyncService {
                     warnings += "${ref.label.ifBlank { "Item" }}: atualização sob demanda indisponível, usando o último dado da Pluggy."
                 }
             }
-            for (attempt in 1..20) {
+            // Espera os bancos por no máximo 45 s; quem não responder fica com o último dado da Pluggy.
+            val waitStart = Instant.now()
+            progress("Aguardando os bancos responderem…")
+            while (Duration.between(waitStart, Instant.now()) < BANK_WAIT) {
                 delay(3_000)
                 val busy = items.any { ref ->
                     runCatching { client.item(ref.id) }.getOrNull()?.status == "UPDATING"
                 }
                 if (!busy) break
-                progress("Aguardando os bancos responderem…")
             }
         }
 
