@@ -1,6 +1,19 @@
 package com.matheus.patrimonio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import com.matheus.patrimonio.ui.components.scribbleStroke
+import com.matheus.patrimonio.ui.components.roughRect
+import com.matheus.patrimonio.ui.components.roughPill
+import com.matheus.patrimonio.ui.components.roughCircle
+import com.matheus.patrimonio.ui.components.LocalBoil
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import com.matheus.patrimonio.ui.theme.AppAccent
 import com.matheus.patrimonio.ui.theme.AppearancePrefs
 import com.matheus.patrimonio.ui.theme.ThemeMode
@@ -8,7 +21,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -533,8 +545,6 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         }
         SectionCard(
             "Aparência", Icons.Filled.Palette, index = 3,
-            info = "O tema escolhe entre fundo claro e escuro. A cor muda o topo, o menu e os destaques, " +
-                "e cada uma tem o fundo que combina com ela. O ícone do app continua roxo.",
         ) {
             Text("Tema", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -584,40 +594,46 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Três opções lado a lado: seguir o celular, claro ou escuro. */
+private fun ThemeMode.icon(): ImageVector = when (this) {
+    ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+    ThemeMode.LIGHT -> Icons.Filled.LightMode
+    ThemeMode.DARK -> Icons.Filled.DarkMode
+}
+
+/** Três pílulas com ícone: seguir o celular, claro ou escuro. A escolhida ganha contorno rabiscado. */
 @Composable
 private fun ThemeModePicker(selected: ThemeMode, onPick: (ThemeMode) -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val boil = LocalBoil.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemeMode.entries.forEach { mode ->
             val on = mode == selected
-            val shape = RoundedCornerShape(50)
+            val ink = scheme.primary
             Box(
-                Modifier.weight(1f).clip(shape)
-                    .background(if (on) scheme.primary else scheme.surfaceVariant)
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onPick(mode) })
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50))
+                    .background(if (on) scheme.primaryContainer else scheme.surfaceVariant)
+                    .drawBehind { if (on) roughPill(boil.value, ink, seed = 300 + mode.ordinal) }
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onPick(mode) }),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    mode.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (on) scheme.onPrimary else scheme.onSurface,
-                    maxLines = 1,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                Icon(
+                    mode.icon(), contentDescription = mode.label,
+                    tint = if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
     }
 }
 
-/** Grade com as cores do app, duas por linha; a escolhida ganha contorno e um visto. */
+/** Grade com as cores do app, duas por linha; a escolhida ganha contorno rabiscado e um visto. */
 @Composable
 private fun AccentPicker(selected: AppAccent, onPick: (AppAccent) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AppAccent.entries.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { a -> AccentOption(a, a == selected, Modifier.weight(1f)) { onPick(a) } }
+            // Mesma altura nos dois cartões da linha, mesmo quando um nome quebra em mais linhas.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { a -> AccentOption(a, a == selected, Modifier.weight(1f).fillMaxHeight()) { onPick(a) } }
                 if (pair.size < 2) Spacer(Modifier.weight(1f))
             }
         }
@@ -626,29 +642,49 @@ private fun AccentPicker(selected: AppAccent, onPick: (AppAccent) -> Unit) {
 
 @Composable
 private fun AccentOption(accent: AppAccent, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
     val scheme = MaterialTheme.colorScheme
+    val boil = LocalBoil.current
+    val ink = scheme.primary
+    val ring = Color(accent.brandDeep)
     Row(
-        modifier.clip(shape)
+        modifier.clip(RoundedCornerShape(18.dp))
             .background(if (on) scheme.primaryContainer else scheme.surfaceVariant)
-            .border(2.dp, if (on) scheme.primary else Color.Transparent, shape)
+            .drawBehind {
+                if (on) {
+                    val inset = 3.dp.toPx()
+                    scribbleStroke(
+                        roughRect(Rect(inset, inset, size.width - inset, size.height - inset), boil.value, 1.4f, 500 + accent.ordinal),
+                        ink, 2.dp.toPx(),
+                    )
+                }
+            }
             .selectable(selected = on, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(32.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(accent.brand), Color(accent.brandDeep)))),
+            Modifier.size(40.dp).drawBehind {
+                // Rabisco em volta da bolinha, na cor dela.
+                scribbleStroke(
+                    roughCircle(center, size.minDimension / 2 - 1.dp.toPx(), boil.value, 1.3f, 700 + accent.ordinal),
+                    ring.copy(alpha = if (on) 1f else 0.7f), (if (on) 2.dp else 1.5.dp).toPx(),
+                )
+            },
             contentAlignment = Alignment.Center,
         ) {
-            if (on) Icon(Icons.Filled.Check, null, tint = Color(accent.onBrand), modifier = Modifier.size(18.dp))
+            Box(
+                Modifier.size(28.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(accent.brand), Color(accent.brandDeep)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (on) Icon(Icons.Filled.Check, null, tint = Color(accent.onBrand), modifier = Modifier.size(16.dp))
+            }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             accent.label,
             style = MaterialTheme.typography.labelMedium,
             color = if (on) scheme.onPrimaryContainer else scheme.onSurface,
-            maxLines = 2,
         )
     }
 }
