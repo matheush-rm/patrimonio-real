@@ -90,13 +90,13 @@ import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
 import com.matheus.patrimonio.ui.components.enterAnim
 import com.matheus.patrimonio.ui.theme.Coral
-import com.matheus.patrimonio.ui.theme.Lilac
+import com.matheus.patrimonio.ui.theme.Apricot
 import com.matheus.patrimonio.ui.theme.Mint
 import com.matheus.patrimonio.ui.theme.MoneyBig
 import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
-import com.matheus.patrimonio.ui.theme.NuPurple
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.InterOrange
+import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Teal
 import com.matheus.patrimonio.ui.theme.Warning
@@ -158,12 +158,12 @@ fun HomeScreen(
     }
 }
 
-// ---------------------------------------------------------------- Topo roxo
+// ---------------------------------------------------------------- Topo laranja
 
 @Composable
 private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -> Unit, onRefresh: () -> Unit, onNavigate: (Screen) -> Unit) {
     var showBanks by remember { mutableStateOf(false) }
-    PurpleHeader {
+    BrandHeader {
             TopBar(
                 ui, "Olá, Matheus",
                 onProfile = { onNavigate(Screen.SOURCES) },
@@ -497,12 +497,7 @@ private fun Scenario(title: String, today: Double, eom: Double, hide: Boolean, n
 private fun ProjectionCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary: () -> Unit) {
     val p = d.projection
     val end = p.points.last()
-    val sourceText = when (p.source) {
-        ContributionSource.SALARY -> "salário + média dos extras − média do cartão − média de saídas da conta"
-        ContributionSource.HISTORY -> "média do que sobrou nos últimos meses"
-        ContributionSource.RESERVE_GROWTH -> "crescimento médio da reserva menos o rendimento"
-        ContributionSource.NONE -> "sem histórico ainda, só rendimento"
-    }
+    val sourceText = p.source.description
     SectionCard(
         "Reserva em 6 meses", Icons.Filled.Timeline, index = index,
         info = "Juros compostos sobre a reserva + um aporte fixo por mês.\n" +
@@ -538,7 +533,8 @@ private fun ProjectionCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary:
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             p.points.drop(1).forEach { pt -> Pill("${Fmt.month(pt.month)} ${Fmt.money(pt.value, hide)}", MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (p.source != ContributionSource.SALARY) {
+        // Sem histórico da reserva, o salário é a melhor forma de estimar o aporte
+        if (p.source == ContributionSource.HISTORY || p.source == ContributionSource.NONE) {
             TextButton(onClick = onSetSalary) { Text("+ Informar salário para projetar melhor") }
         }
     }
@@ -550,7 +546,8 @@ private fun ProjectionCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary:
 private fun GoalsCard(d: Dashboard, hide: Boolean, index: Int, onOpen: () -> Unit) {
     SectionCard(
         "Metas", Icons.AutoMirrored.Filled.TrendingUp, index = index,
-        info = "Tempo até cada meta com juros compostos da reserva + seu aporte líquido médio (${Fmt.signed(d.netMonthlyContribution, hide)}/mês).",
+        info = "Tempo até cada meta com juros compostos da reserva + o mesmo aporte da \"Reserva em 6 meses\": " +
+            "${Fmt.signed(d.projection.monthlyContribution, hide)}/mês (${d.projection.source.description}).",
     ) {
         if (d.goals.isEmpty()) {
             Text("Crie uma meta e eu digo quando você chega lá 🎯", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

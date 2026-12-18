@@ -88,7 +88,7 @@ data class CategoryStyle(val icon: ImageVector, val color: Color)
 
 private fun c(hex: Long) = Color(hex)
 
-/** Ícone e cor de cada categoria. Cores escolhidas para conviver com o roxo do app. */
+/** Ícone e cor de cada categoria. Cores escolhidas para conviver com o laranja do app. */
 fun styleOf(cat: Category): CategoryStyle = when (cat) {
     Category.RESTAURANTS -> CategoryStyle(Icons.Filled.Restaurant, c(0xFFFF8A65))
     Category.DELIVERY -> CategoryStyle(Icons.Filled.DeliveryDining, c(0xFFE5484D))

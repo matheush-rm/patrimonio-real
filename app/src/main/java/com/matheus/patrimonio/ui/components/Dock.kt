@@ -55,8 +55,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.matheus.patrimonio.ui.theme.NuPurple
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.InterOrange
+import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -86,7 +86,7 @@ internal fun DrawScope.roughPill(frame: Int, color: Color, seed: Int, insetDp: F
 
 /**
  * Menu flutuante de baixo: abas em pílula + botão redondo da IA ao lado.
- * A aba ativa ganha fundo roxo e mostra o nome; as outras ficam só no ícone.
+ * A aba ativa ganha fundo laranja e mostra o nome; as outras ficam só no ícone.
  */
 @Composable
 fun <T> FloatingDock(
@@ -178,7 +178,7 @@ private fun <T> DockTab(item: DockItem<T>, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Botão redondo da IA: gradiente roxo, contorno rabiscado e um leve flutuar. */
+/** Botão redondo da IA: gradiente laranja, contorno rabiscado e um leve flutuar. */
 @Composable
 private fun AiDockButton(onClick: () -> Unit) {
     val boil = LocalBoil.current
@@ -189,7 +189,7 @@ private fun AiDockButton(onClick: () -> Unit) {
             .graphicsLayer { translationY = bob * density }
             .shadow(14.dp, CircleShape)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(NuPurple, NuPurpleDeep)))
+            .background(Brush.linearGradient(listOf(InterOrange, InterOrangeDeep)))
             .clickable(onClick = onClick)
             .drawWithContent {
                 drawContent()

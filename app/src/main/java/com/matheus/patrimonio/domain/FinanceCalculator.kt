@@ -17,7 +17,15 @@ data class SourceView(
     val monthYield: Double,
 )
 
-enum class ContributionSource { SALARY, HISTORY, RESERVE_GROWTH, NONE }
+enum class ContributionSource(val description: String) {
+    RESERVE_GROWTH("média de aportes: quanto a reserva cresceu por mês sem contar o rendimento"),
+    SALARY("salário + média dos extras − média do cartão − média de saídas da conta"),
+    HISTORY("média do que sobrou nos últimos meses"),
+    NONE("sem histórico ainda, só rendimento"),
+}
+
+/** Aporte mensal da reserva: o mesmo na "Reserva em 6 meses" e no tempo até cada meta. */
+data class ReserveContribution(val monthly: Double, val source: ContributionSource)
 
 data class ReserveProjection(
     /** Mês atual (valor de hoje) + 6 meses à frente. */
@@ -65,6 +73,7 @@ data class Dashboard(
     val avgMonthlyGrowthRate: Double?,
     val avgMonthlyIncrease: Double?,
     val currentMonthChange: Double?,
+    /** Aporte mensal da reserva, o mesmo da projeção de 6 meses e das metas ([projection]). */
     val netMonthlyContribution: Double,
     // Cartão
     val spentThisMonth: Double,
@@ -143,10 +152,26 @@ object FinanceCalculator {
     }
 
     /**
-     * Projeta a reserva mês a mês: R(k+1) = R(k)·(1+r) + C.
-     * Aporte C, na ordem: salário + média dos extras − média do cartão − média de saídas da conta;
-     * senão, a média do que sobrou nos meses passados; senão, o crescimento médio da reserva menos o rendimento.
+     * Aporte mensal C da reserva, usado tanto na projeção de 6 meses quanto nas metas. Na ordem:
+     * a média de aportes (crescimento da reserva em cada mês fechado menos o rendimento daquele mês);
+     * sem histórico da reserva, salário + média dos extras − média do cartão − média de saídas da conta;
+     * senão, a média do que sobrou nos meses passados.
      */
+    fun reserveContribution(
+        salary: Double?,
+        avgExtras: Double?,
+        avgCardSpend: Double?,
+        avgAccountSpend: Double?,
+        avgPastSavings: Double?,
+        reserveGrowthContribution: Double?,
+    ): ReserveContribution = when {
+        reserveGrowthContribution != null -> ReserveContribution(reserveGrowthContribution, ContributionSource.RESERVE_GROWTH)
+        salary != null -> ReserveContribution(salary + (avgExtras ?: 0.0) - (avgCardSpend ?: 0.0) - (avgAccountSpend ?: 0.0), ContributionSource.SALARY)
+        avgPastSavings != null -> ReserveContribution(avgPastSavings, ContributionSource.HISTORY)
+        else -> ReserveContribution(0.0, ContributionSource.NONE)
+    }
+
+    /** Projeta a reserva mês a mês com o aporte de [reserveContribution]. */
     fun projectReserve(
         reserve: Double,
         rate: Double,
@@ -158,13 +183,25 @@ object FinanceCalculator {
         reserveGrowthContribution: Double?,
         from: YearMonth,
         months: Int = 6,
+    ): ReserveProjection = projectReserve(
+        reserve, rate,
+        reserveContribution(salary, avgExtras, avgCardSpend, avgAccountSpend, avgPastSavings, reserveGrowthContribution),
+        from, months,
+    )
+
+    /**
+     * Projeta a reserva mês a mês: R(k+1) = R(k)·(1+r) + C.
+     * É a mesma conta de [monthsToGoal], que resolve essa recorrência para achar n.
+     */
+    fun projectReserve(
+        reserve: Double,
+        rate: Double,
+        contribution: ReserveContribution,
+        from: YearMonth,
+        months: Int = 6,
     ): ReserveProjection {
-        val (c, src) = when {
-            salary != null -> (salary + (avgExtras ?: 0.0) - (avgCardSpend ?: 0.0) - (avgAccountSpend ?: 0.0)) to ContributionSource.SALARY
-            avgPastSavings != null -> avgPastSavings to ContributionSource.HISTORY
-            reserveGrowthContribution != null -> reserveGrowthContribution to ContributionSource.RESERVE_GROWTH
-            else -> 0.0 to ContributionSource.NONE
-        }
+        val c = contribution.monthly
+        val src = contribution.source
         val pts = mutableListOf(MonthPoint(from, reserve, partial = true))
         val only = mutableListOf(MonthPoint(from, reserve, partial = true))
         var r = reserve
@@ -242,7 +279,10 @@ object FinanceCalculator {
         val avgIncrease = diffs.takeIf { it.isNotEmpty() }?.average()
         val avgGrowth = rates.takeIf { it.isNotEmpty() }?.average()
         val currentMonthChange = completed.lastOrNull()?.let { reserve - it.value }
-        val netContribution = avgIncrease?.let { it - reserve * monthlyRate } ?: 0.0
+        // Aporte de cada mês fechado = quanto a reserva cresceu − quanto ela rendeu naquele mês
+        val yieldOf = history.zip(historyYield).associate { (pt, y) -> pt.month to y }
+        val contributions = completed.zipWithNext { a, b -> (b.value - a.value) - (yieldOf[b.month] ?: 0.0) }
+        val avgContribution = contributions.takeIf { it.isNotEmpty() }?.average()
 
         // ---------- Gastos no cartão ----------
         val spendByMonth = sync.cardTxs.groupBy { tx ->
@@ -279,28 +319,30 @@ object FinanceCalculator {
         val billOnlyEom = cashEom - cardBill
         val billOnlyToday = reserve + otherCash - cardBill
 
-        // ---------- Próximos 6 meses ----------
-        val projection = projectReserve(
-            reserve = reserve,
-            rate = monthlyRate,
+        // ---------- Aporte da reserva (compartilhado: 6 meses e metas) ----------
+        val contribution = reserveContribution(
             salary = state.salary?.takeIf { it > 0 && state.salaryDay != null },
             avgExtras = savings.avgExtras,
             avgCardSpend = savings.avgCardSpend,
             avgAccountSpend = savings.avgAccountSpend,
             avgPastSavings = savings.avgPastSavings,
-            reserveGrowthContribution = avgIncrease?.let { netContribution },
-            from = currentMonth,
+            reserveGrowthContribution = avgContribution,
         )
 
+        // ---------- Próximos 6 meses ----------
+        val projection = projectReserve(reserve, monthlyRate, contribution, currentMonth)
+
         // ---------- Metas ----------
+        // Mesma taxa e mesmo aporte da projeção: uma meta que a projeção alcança em k meses dá k meses aqui
         val goals = state.goals.map { g ->
-            val n = monthsToGoal(reserve, g.target, monthlyRate, netContribution)
+            val n = monthsToGoal(reserve, g.target, monthlyRate, contribution.monthly)
             GoalProjection(
                 goal = g,
                 progress = if (g.target > 0) (reserve / g.target).coerceIn(0.0, 1.0) else 0.0,
                 missing = max(g.target - reserve, 0.0),
                 months = n,
-                eta = n?.let { currentMonth.plusMonths(ceil(it).toLong()) },
+                // Folga para erro de arredondamento: 3,0000000001 meses é 3, não 4
+                eta = n?.let { currentMonth.plusMonths(ceil(it - 1e-6).toLong()) },
             )
         }
 
@@ -324,7 +366,7 @@ object FinanceCalculator {
             avgMonthlyGrowthRate = avgGrowth,
             avgMonthlyIncrease = avgIncrease,
             currentMonthChange = currentMonthChange,
-            netMonthlyContribution = netContribution,
+            netMonthlyContribution = contribution.monthly,
             spentThisMonth = spent,
             avgMonthlySpend = avgSpend,
             projectedMonthSpend = projectedSpend,

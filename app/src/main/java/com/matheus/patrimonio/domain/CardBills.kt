@@ -7,7 +7,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-data class BillPart(val category: Category, val amount: Double)
+/**
+ * Gasto de uma categoria numa fatura (ou num recorte do cartão).
+ * @param txs compras e estornos que formam o valor; parcelas futuras apontam para a compra parcelada.
+ */
+data class BillPart(val category: Category, val amount: Double, val txs: List<Tx> = emptyList())
 
 /**
  * Uma fatura (de um cartão ou somando todos), montada com as compras do cartão.
@@ -48,11 +52,18 @@ data class CardBills(
     /** Tudo o que ainda vai cair nas faturas: a aberta mais as parcelas futuras, por categoria. */
     val all: Bill
         get() {
-            val m = mutableMapOf<Category, Double>()
-            months.forEach { b -> b.parts.forEach { p -> m[p.category] = (m[p.category] ?: 0.0) + p.amount } }
-            val parts = m.map { BillPart(it.key, it.value) }.sortedByDescending { it.amount }
+            val m = mutableMapOf<Category, Acc>()
+            months.forEach { b -> b.parts.forEach { p -> m.getOrPut(p.category) { Acc() }.add(p.amount, p.txs) } }
+            val parts = m.map { BillPart(it.key, it.value.amount, it.value.txs.toList()) }.sortedByDescending { it.amount }
             return Bill(upcoming.lastOrNull()?.dueMonth ?: current.dueMonth, months.sumOf { it.total }, parts, months.sumOf { it.adjustments })
         }
+}
+
+/** Soma de uma categoria e as transações que a formam (sem repetir). */
+internal class Acc {
+    var amount = 0.0
+    val txs = LinkedHashSet<Tx>()
+    fun add(v: Double, t: Collection<Tx>) { amount += v; txs += t }
 }
 
 object CardBillsCalc {
@@ -80,8 +91,8 @@ object CardBillsCalc {
     fun compute(sync: SyncData, today: LocalDate): CardBills? {
         if (sync.cards.isEmpty()) return null
         val byCard = mutableListOf<CardBill>()
-        val upcomingByOffset = Array(HORIZON + 1) { mutableMapOf<Category, Double>() }
-        val pastByOffset = Array(PAST + 1) { mutableMapOf<Category, Double>() }
+        val upcomingByOffset = Array(HORIZON + 1) { mutableMapOf<Category, Acc>() }
+        val pastByOffset = Array(PAST + 1) { mutableMapOf<Category, Acc>() }
         // Fatura passada só entra se todos os cartões têm compras desde antes dela começar (senão viria pela metade)
         val pastCovered = BooleanArray(PAST + 1) { true }
         var firstDue: YearMonth? = null
@@ -100,10 +111,9 @@ object CardBillsCalc {
             val dueMonth = current.plusMonths(dueOffset)
             if (firstDue == null || dueMonth.isBefore(firstDue)) firstDue = dueMonth
 
-            val bills = mutableMapOf<YearMonth, MutableMap<Category, Double>>()
-            fun add(ym: YearMonth, c: Category, v: Double) {
-                val m = bills.getOrPut(ym) { mutableMapOf() }
-                m[c] = (m[c] ?: 0.0) + v
+            val bills = mutableMapOf<YearMonth, MutableMap<Category, Acc>>()
+            fun add(ym: YearMonth, c: Category, v: Double, t: Tx) {
+                bills.getOrPut(ym) { mutableMapOf() }.getOrPut(c) { Acc() }.add(v, listOf(t))
             }
 
             val txs = sync.cardTxs.filter { it.sourceId == card.sourceId }
@@ -112,7 +122,7 @@ object CardBillsCalc {
             // Parcelas: cada compra parcelada vira um grupo; a parcela n cai n−n0 faturas depois da primeira vista.
             // Assim funciona tanto para banco que lança cada parcela no mês dela quanto para quem repete a data da compra.
             val (inst, single) = txs.partition { (_, t) -> t.amount > 0 && installmentOf(t) != null }
-            single.forEach { (d, t) -> add(closeMonthOf(d, closeDay), Ledger.cardCategory(t), t.amount) }
+            single.forEach { (d, t) -> add(closeMonthOf(d, closeDay), Ledger.cardCategory(t), t.amount, t) }
 
             inst.groupBy { (_, t) ->
                 val i = installmentOf(t)!!
@@ -123,16 +133,17 @@ object CardBillsCalc {
                 val (n0, d0, _) = seen.first()
                 val anchor = closeMonthOf(d0, closeDay)
                 val cat = Ledger.cardCategory(seen.last().third)
-                val amount = seen.last().third.amount
-                seen.forEach { (n, _, t) -> add(anchor.plusMonths((n - n0).toLong()), cat, t.amount) }
+                val last = seen.last().third
+                seen.forEach { (n, _, t) -> add(anchor.plusMonths((n - n0).toLong()), cat, t.amount, t) }
                 for (n in seen.last().first + 1..total) {
                     val ym = anchor.plusMonths((n - n0).toLong())
-                    if (!ym.isBefore(current)) add(ym, cat, amount)
+                    // Parcela que ainda não foi lançada: no extrato, aponta para a última parcela vista
+                    if (!ym.isBefore(current)) add(ym, cat, last.amount, last)
                 }
             }
 
             val now = parts(bills[current].orEmpty())
-            val total = max(bills[current].orEmpty().values.sum(), 0.0)
+            val total = max(bills[current].orEmpty().values.sumOf { it.amount }, 0.0)
             byCard += CardBill(
                 card = card,
                 closeDate = closeDay?.let { current.atDay(min(it, current.lengthOfMonth())) },
@@ -142,20 +153,20 @@ object CardBillsCalc {
             )
             for (k in 1..HORIZON) {
                 bills[current.plusMonths(k.toLong())]?.forEach { (c, v) ->
-                    upcomingByOffset[k][c] = (upcomingByOffset[k][c] ?: 0.0) + v
+                    upcomingByOffset[k].getOrPut(c) { Acc() }.add(v.amount, v.txs)
                 }
             }
             val firstClose = txs.minOfOrNull { it.first }?.let { closeMonthOf(it, closeDay) }
             for (k in 1..PAST) {
                 val ym = current.minusMonths(k.toLong())
                 if (firstClose == null || !ym.isAfter(firstClose)) pastCovered[k] = false
-                bills[ym]?.forEach { (c, v) -> pastByOffset[k][c] = (pastByOffset[k][c] ?: 0.0) + v }
+                bills[ym]?.forEach { (c, v) -> pastByOffset[k].getOrPut(c) { Acc() }.add(v.amount, v.txs) }
             }
         }
 
         val due0 = firstDue!!
-        val currentParts = mutableMapOf<Category, Double>()
-        byCard.forEach { cb -> cb.bill.parts.forEach { p -> currentParts[p.category] = (currentParts[p.category] ?: 0.0) + p.amount } }
+        val currentParts = mutableMapOf<Category, Acc>()
+        byCard.forEach { cb -> cb.bill.parts.forEach { p -> currentParts.getOrPut(p.category) { Acc() }.add(p.amount, p.txs) } }
         val current = Bill(
             dueMonth = due0,
             total = byCard.sumOf { it.bill.total },
@@ -170,7 +181,7 @@ object CardBillsCalc {
         val past = (PAST downTo 1).filter { pastCovered[it] }.map { k ->
             val m = pastByOffset[k]
             val p = parts(m)
-            val total = max(m.values.sum(), 0.0)
+            val total = max(m.values.sumOf { it.amount }, 0.0)
             Bill(due0.minusMonths(k.toLong()), total, p, total - p.sumOf { it.amount })
         }
 
@@ -182,17 +193,16 @@ object CardBillsCalc {
      * Estornos abatem a própria categoria; o que sobra negativo vai para os ajustes.
      */
     fun spendByCategory(txs: List<Tx>, month: YearMonth): Bill {
-        val m = mutableMapOf<Category, Double>()
+        val m = mutableMapOf<Category, Acc>()
         txs.filter { it.date.startsWith(month.toString()) }.forEach { t ->
-            val c = Ledger.cardCategory(t)
-            m[c] = (m[c] ?: 0.0) + t.amount
+            m.getOrPut(Ledger.cardCategory(t)) { Acc() }.add(t.amount, listOf(t))
         }
         val p = parts(m)
-        val total = max(m.values.sum(), 0.0)
+        val total = max(m.values.sumOf { it.amount }, 0.0)
         return Bill(month, total, p, total - p.sumOf { it.amount })
     }
 
-    private fun parts(m: Map<Category, Double>): List<BillPart> =
-        m.filter { it.value > 0.5 }.map { BillPart(it.key, it.value) }
+    private fun parts(m: Map<Category, Acc>): List<BillPart> =
+        m.filter { it.value.amount > 0.5 }.map { BillPart(it.key, it.value.amount, it.value.txs.toList()) }
             .sortedWith(compareByDescending<BillPart> { it.amount }.thenBy { it.category.ordinal })
 }

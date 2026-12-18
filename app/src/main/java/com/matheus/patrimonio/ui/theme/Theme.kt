@@ -11,45 +11,47 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val NuPurple = Color(0xFF820AD1)
-val NuPurpleDeep = Color(0xFF5E0A9A)
-val NuPurpleSoft = Color(0xFFF1E6FA)
+/** Laranja de marca do Inter e variações (mais escura para gradientes, clara para fundos). */
+val InterOrange = Color(0xFFFF7A00)
+val InterOrangeDeep = Color(0xFFD95F00)
+val InterOrangeSoft = Color(0xFFFFEEDD)
 val Positive = Color(0xFF0E9F5A)
 val Negative = Color(0xFFE5484D)
 val Warning = Color(0xFFE8A317)
 val Mint = Color(0xFF5FD39A)
 val Teal = Color(0xFF2BB3A3)
 val Coral = Color(0xFFFF8A65)
-val Lilac = Color(0xFFC89BF2)
+/** Laranja claro: o "previsto" ao lado do laranja principal. */
+val Apricot = Color(0xFFFFB877)
 
 private val LightColors = lightColorScheme(
-    primary = NuPurple,
+    primary = InterOrange,
     onPrimary = Color.White,
-    secondary = NuPurpleDeep,
-    primaryContainer = NuPurpleSoft,
-    onPrimaryContainer = NuPurpleDeep,
-    background = Color(0xFFF6F4F8),
-    onBackground = Color(0xFF1B1A1E),
+    secondary = InterOrangeDeep,
+    primaryContainer = InterOrangeSoft,
+    onPrimaryContainer = Color(0xFF8A3A00),
+    background = Color(0xFFF8F6F4),
+    onBackground = Color(0xFF1E1B19),
     surface = Color.White,
-    onSurface = Color(0xFF1B1A1E),
-    surfaceVariant = Color(0xFFF0ECF4),
-    onSurfaceVariant = Color(0xFF6E6876),
-    outline = Color(0xFFE2DCE8),
+    onSurface = Color(0xFF1E1B19),
+    surfaceVariant = Color(0xFFF4EFEA),
+    onSurfaceVariant = Color(0xFF766D66),
+    outline = Color(0xFFE8E0D8),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFBA86F0),
-    onPrimary = Color(0xFF2A0548),
-    secondary = Color(0xFFD7B8F7),
-    primaryContainer = Color(0xFF3A1460),
-    onPrimaryContainer = Color(0xFFEBDCFA),
-    background = Color(0xFF111013),
-    onBackground = Color(0xFFEDEAF0),
-    surface = Color(0xFF1C1A1F),
-    onSurface = Color(0xFFEDEAF0),
-    surfaceVariant = Color(0xFF29262D),
-    onSurfaceVariant = Color(0xFFB4ADBC),
-    outline = Color(0xFF3A3640),
+    primary = Color(0xFFFF9A3D),
+    onPrimary = Color(0xFF3D1A00),
+    secondary = Color(0xFFFFC48F),
+    primaryContainer = Color(0xFF5C2800),
+    onPrimaryContainer = Color(0xFFFFE1C7),
+    background = Color(0xFF131110),
+    onBackground = Color(0xFFF0ECE9),
+    surface = Color(0xFF1F1C1A),
+    onSurface = Color(0xFFF0ECE9),
+    surfaceVariant = Color(0xFF2D2926),
+    onSurfaceVariant = Color(0xFFBCB2AA),
+    outline = Color(0xFF403A36),
 )
 
 private val AppTypography = Typography().run {

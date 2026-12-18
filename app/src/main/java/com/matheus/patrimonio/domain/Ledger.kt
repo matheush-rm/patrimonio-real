@@ -73,6 +73,8 @@ data class Entry(
     val sourceName: String,
     /** "2/5" quando é parcela. */
     val installment: String? = null,
+    /** Compra do cartão que gerou a linha (para filtrar o extrato por fatura). */
+    val tx: Tx? = null,
 ) {
     val counts: Boolean get() = category.type != CategoryType.NEUTRAL
 }
@@ -141,6 +143,7 @@ object Ledger {
                 institution = src?.institution.orEmpty(),
                 sourceName = src?.name ?: "Cartão",
                 installment = t.installmentNumber?.let { "$it/${t.totalInstallments}" } ?: installment(t.description),
+                tx = t,
             )
         }
 

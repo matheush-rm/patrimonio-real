@@ -112,4 +112,55 @@ class FinanceCalculatorTest {
         assertEquals(600.0, d.futureInstallments, 1e-6)
         assertEquals(8_000.0, d.realNetWorth, 1e-6)
     }
+
+    @Test fun goals_useSameContributionAsSixMonthProjection() {
+        // Sem meses fechados da reserva, a projeção usa salário − gastos; a meta tem que usar o mesmo aporte
+        val sync = SyncData(
+            fetchedAt = "x", windowStart = "2026-12-01",
+            sources = listOf(Source("cx", "nu", "Nubank", "Caixinha", SourceKind.INVESTMENT, 10_000.0, rate = RateInfo(cdiPercent = 100.0))),
+            cdiAnnual = 12.0,
+        )
+        val base = LocalState(salary = 5_000.0, salaryDay = 5)
+        val first = FinanceCalculator.compute(sync, base, LocalDate.of(2026, 12, 15))
+        val p = first.projection
+        assertEquals(ContributionSource.SALARY, p.source)
+        assertEquals(p.monthlyContribution, first.netMonthlyContribution, 1e-9)
+
+        // Meta igual ao valor da projeção daqui a 3 meses: a meta tem que dar 3 meses
+        val target = p.points[3].value
+        val d = FinanceCalculator.compute(sync, base.copy(goals = listOf(Goal("g", "Viagem", target))), LocalDate.of(2026, 12, 15))
+        val g = d.goals.single()
+        assertEquals(3.0, g.months!!, 1e-6)
+        assertEquals(p.points[3].month, g.eta)
+    }
+
+    @Test fun reserveContribution_prefersAverageOfRealContributions() {
+        val growth = FinanceCalculator.reserveContribution(5_000.0, null, 2_000.0, null, 800.0, 300.0)
+        assertEquals(ContributionSource.RESERVE_GROWTH, growth.source)
+        assertEquals(300.0, growth.monthly, 1e-9)
+        assertEquals(ContributionSource.SALARY, FinanceCalculator.reserveContribution(5_000.0, null, 2_000.0, null, 800.0, null).source)
+        assertEquals(ContributionSource.HISTORY, FinanceCalculator.reserveContribution(null, null, null, null, 800.0, null).source)
+        assertEquals(ContributionSource.NONE, FinanceCalculator.reserveContribution(null, null, null, null, null, null).source)
+    }
+
+    @Test fun compute_contributionIsAverageGrowthMinusYield_evenWithSalary() {
+        // Reserva fechou set 7 mil, out 8 mil, nov 9,5 mil (fotos do aparelho); conta não rende
+        val sync = SyncData(
+            fetchedAt = "x", windowStart = "2026-09-01",
+            sources = listOf(Source("a", "i", "Inter", "Conta", SourceKind.CHECKING, 10_000.0)),
+            cdiAnnual = 12.0,
+        )
+        val st = LocalState(
+            salary = 5_000.0, salaryDay = 5,
+            snapshots = listOf(
+                Snapshot("2026-09-30", 7_000.0, 0.0),
+                Snapshot("2026-10-31", 8_000.0, 0.0),
+                Snapshot("2026-11-30", 9_500.0, 0.0),
+            ),
+        )
+        val d = FinanceCalculator.compute(sync, st, LocalDate.of(2026, 12, 15))
+        assertEquals(ContributionSource.RESERVE_GROWTH, d.projection.source)
+        assertEquals(1_250.0, d.projection.monthlyContribution, 1e-6)
+        assertEquals(1_250.0, d.netMonthlyContribution, 1e-6)
+    }
 }

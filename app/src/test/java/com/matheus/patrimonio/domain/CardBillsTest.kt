@@ -81,4 +81,26 @@ class CardBillsTest {
         assertEquals(80.0, b.current.parts.single().amount, 1e-9)
         assertEquals(listOf(80.0), b.upcoming.map { it.total })
     }
+
+    @Test fun billParts_keepTheirTransactions() {
+        val old = Tx("2026-12-01", 500.0, "Compra antiga", "c", "Groceries")
+        val market = Tx("2026-12-05", 400.0, "Supermercado", "c", "Groceries")
+        val uber = Tx("2026-12-10", 300.0, "Uber", "c", "Taxi and ride-hailing")
+        val refund = Tx("2026-12-12", -50.0, "Estorno Uber", "c", "Taxi and ride-hailing")
+        val b = CardBillsCalc.compute(sync(old, market, uber, refund), today)!!
+        // Só as compras desta fatura, com o estorno junto da categoria que ele abate
+        assertEquals(listOf(market), b.current.parts.first { it.category == Category.GROCERIES }.txs)
+        assertEquals(listOf(uber, refund), b.current.parts.first { it.category == Category.TRANSPORT }.txs)
+        // O mesmo vale para o gasto do mês (data da compra)
+        val spend = CardBillsCalc.spendByCategory(listOf(old, market, uber, refund), YearMonth.of(2026, 12))
+        assertEquals(listOf(old, market), spend.parts.first { it.category == Category.GROCERIES }.txs)
+    }
+
+    @Test fun futureInstallments_pointToTheLastPostedInstallment() {
+        val p1 = Tx("2026-11-10", 100.0, "Loja X Parcela 1/4", "c", "Electronics")
+        val p2 = Tx("2026-12-10", 100.0, "Loja X Parcela 2/4", "c", "Electronics")
+        val b = CardBillsCalc.compute(sync(p1, p2), today)!!
+        assertEquals(listOf(p2), b.upcoming.first().parts.single().txs)
+        assertEquals(listOf(p2), b.all.parts.single().txs)
+    }
 }
