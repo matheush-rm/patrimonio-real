@@ -16,7 +16,7 @@ import androidx.compose.ui.text.input.VisualTransformation
  * Campo de uma linha para colar coisas (credenciais da Pluggy, Item ID).
  *
  * No Android é só um OutlinedTextField. A versão web (pasta web/) troca este arquivo por um
- * que põe um campo de verdade do navegador por cima, para o "Colar" nativo aparecer.
+ * que põe um botão "Colar" no campo, porque no navegador o campo não tem o menu de colar.
  */
 @Composable
 fun TextEntryField(
