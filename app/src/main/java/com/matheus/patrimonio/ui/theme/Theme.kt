@@ -38,35 +38,51 @@ object Brand {
     val gradient: List<Color> @Composable @ReadOnlyComposable get() = listOf(start, end)
 }
 
-private fun lightColors(a: AppAccent) = lightColorScheme(
-    primary = Color(a.light.primary),
-    onPrimary = Color(a.light.onPrimary),
-    secondary = Color(a.light.secondary),
-    primaryContainer = Color(a.light.container),
-    onPrimaryContainer = Color(a.light.onContainer),
-    background = Color(0xFFF8F6F4),
-    onBackground = Color(0xFF1E1B19),
-    surface = Color.White,
-    onSurface = Color(0xFF1E1B19),
-    surfaceVariant = Color(0xFFF4EFEA),
-    onSurfaceVariant = Color(0xFF766D66),
-    outline = Color(0xFFE8E0D8),
-)
+private fun lightColors(a: AppAccent) = a.neutrals.light.let { n ->
+    lightColorScheme(
+        primary = Color(a.light.primary),
+        onPrimary = Color(a.light.onPrimary),
+        secondary = Color(a.light.secondary),
+        primaryContainer = Color(a.light.container),
+        onPrimaryContainer = Color(a.light.onContainer),
+        background = Color(n.background),
+        onBackground = Color(n.onSurface),
+        surface = Color(n.surface),
+        onSurface = Color(n.onSurface),
+        surfaceVariant = Color(n.surfaceVariant),
+        onSurfaceVariant = Color(n.onSurfaceVariant),
+        outline = Color(n.outline),
+        // Diálogos e a folha da IA usam estes tons: seguem o fundo da cor escolhida.
+        surfaceContainerLowest = Color(n.surface),
+        surfaceContainerLow = Color(n.surface),
+        surfaceContainer = Color(n.surface),
+        surfaceContainerHigh = Color(n.surface),
+        surfaceContainerHighest = Color(n.surfaceVariant),
+    )
+}
 
-private fun darkColors(a: AppAccent) = darkColorScheme(
-    primary = Color(a.dark.primary),
-    onPrimary = Color(a.dark.onPrimary),
-    secondary = Color(a.dark.secondary),
-    primaryContainer = Color(a.dark.container),
-    onPrimaryContainer = Color(a.dark.onContainer),
-    background = Color(0xFF131110),
-    onBackground = Color(0xFFF0ECE9),
-    surface = Color(0xFF1F1C1A),
-    onSurface = Color(0xFFF0ECE9),
-    surfaceVariant = Color(0xFF2D2926),
-    onSurfaceVariant = Color(0xFFBCB2AA),
-    outline = Color(0xFF403A36),
-)
+private fun darkColors(a: AppAccent) = a.neutrals.dark.let { n ->
+    darkColorScheme(
+        primary = Color(a.dark.primary),
+        onPrimary = Color(a.dark.onPrimary),
+        secondary = Color(a.dark.secondary),
+        primaryContainer = Color(a.dark.container),
+        onPrimaryContainer = Color(a.dark.onContainer),
+        background = Color(n.background),
+        onBackground = Color(n.onSurface),
+        surface = Color(n.surface),
+        onSurface = Color(n.onSurface),
+        surfaceVariant = Color(n.surfaceVariant),
+        onSurfaceVariant = Color(n.onSurfaceVariant),
+        outline = Color(n.outline),
+        // Diálogos e a folha da IA usam estes tons: seguem o fundo da cor escolhida.
+        surfaceContainerLowest = Color(n.surface),
+        surfaceContainerLow = Color(n.surface),
+        surfaceContainer = Color(n.surface),
+        surfaceContainerHigh = Color(n.surface),
+        surfaceContainerHighest = Color(n.surfaceVariant),
+    )
+}
 
 private val AppTypography = Typography().run {
     copy(
@@ -82,8 +98,11 @@ val MoneyBig = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, le
 val MoneyMid = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
 
 @Composable
-fun AppTheme(accent: AppAccent = AccentPrefs.current, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun AppTheme(
+    accent: AppAccent = AppearancePrefs.accent,
+    dark: Boolean = AppearancePrefs.themeMode.isDark(isSystemInDarkTheme()),
+    content: @Composable () -> Unit,
+) {
     val colors = remember(accent, dark) { if (dark) darkColors(accent) else lightColors(accent) }
     CompositionLocalProvider(LocalAccent provides accent) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)

@@ -6,7 +6,6 @@ import org.junit.Test
 
 class AccentContrastTest {
     private val white = 0xFFFFFFFF
-    private val darkSurface = 0xFF1F1C1A
 
     private fun check(what: String, a: Long, b: Long, min: Double) {
         val c = contrastRatio(a, b)
@@ -57,9 +56,39 @@ class AccentContrastTest {
     fun todasLegiveisNosDoisTemas() {
         AppAccent.entries.forEach { a ->
             check("${a.label} claro: texto no fundo de destaque", a.light.onContainer, a.light.container, 4.5)
-            check("${a.label} escuro: destaque sobre o fundo", a.dark.primary, darkSurface, 4.5)
             check("${a.label} escuro: texto sobre destaque", a.dark.onPrimary, a.dark.primary, 4.5)
             check("${a.label} escuro: texto no fundo de destaque", a.dark.onContainer, a.dark.container, 4.5)
         }
+    }
+
+    @Test
+    fun destaquesLegiveisNoFundoDaPropriaCor() {
+        AppAccent.entries.forEach { a ->
+            val d = a.neutrals.dark
+            check("${a.label} escuro: destaque sobre o cartão", a.dark.primary, d.surface, 4.5)
+            check("${a.label} escuro: destaque sobre o fundo", a.dark.primary, d.background, 4.5)
+            check("${a.label} escuro: destaque sobre o cinza", a.dark.primary, d.surfaceVariant, 4.5)
+        }
+        Neutrals.entries.forEach { n ->
+            listOf("claro" to n.light, "escuro" to n.dark).forEach { (modo, t) ->
+                check("$n $modo: texto no fundo", t.onSurface, t.background, 7.0)
+                check("$n $modo: texto secundário no cartão", t.onSurfaceVariant, t.surface, 4.5)
+            }
+        }
+    }
+
+    @Test
+    fun coresQuentesGanhamPretoFrio() {
+        listOf(AppAccent.INTER, AppAccent.BB, AppAccent.SLAY, AppAccent.BEAR).forEach { assertEquals(Neutrals.BLUE, it.neutrals) }
+        assertEquals(Neutrals.WARM, AppAccent.CASCA.neutrals)
+    }
+
+    @Test
+    fun temaGuardadoVoltaIgual() {
+        ThemeMode.entries.forEach { assertEquals(it, ThemeMode.fromKey(it.key)) }
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromKey(null))
+        assertTrue(ThemeMode.DARK.isDark(systemDark = false))
+        assertTrue(!ThemeMode.LIGHT.isDark(systemDark = true))
+        assertTrue(ThemeMode.SYSTEM.isDark(systemDark = true))
     }
 }

@@ -1,5 +1,6 @@
 package com.matheus.patrimonio
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -11,6 +12,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +32,7 @@ import com.matheus.patrimonio.ui.screens.LockScreen
 import com.matheus.patrimonio.ui.screens.SettingsScreen
 import com.matheus.patrimonio.ui.screens.SetupScreen
 import com.matheus.patrimonio.ui.screens.SourcesScreen
-import com.matheus.patrimonio.ui.theme.AccentPrefs
+import com.matheus.patrimonio.ui.theme.AppearancePrefs
 import com.matheus.patrimonio.ui.theme.AppAccent
 import com.matheus.patrimonio.ui.theme.AppTheme
 import com.matheus.patrimonio.ui.components.BoilProvider
@@ -39,14 +41,22 @@ import com.matheus.patrimonio.ui.components.BoilProvider
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AccentPrefs.load(this)
-        enableEdgeToEdge(statusBarStyle = statusBarStyle(AccentPrefs.current))
+        AppearancePrefs.load(this)
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdge(
+            statusBarStyle = statusBarStyle(AppearancePrefs.accent),
+            navigationBarStyle = navigationBarStyle(AppearancePrefs.themeMode.isDark(systemDark)),
+        )
 
         setContent {
-            val accent = AccentPrefs.current
+            val accent = AppearancePrefs.accent
+            val dark = AppearancePrefs.themeMode.isDark(isSystemInDarkTheme())
             // Cores claras (amarelo, rosa, azul bebê) têm texto escuro no topo: ícones da barra de status também.
-            LaunchedEffect(accent) { enableEdgeToEdge(statusBarStyle = statusBarStyle(accent)) }
-            AppTheme(accent) { BoilProvider {
+            // A barra de navegação segue o tema do app, que pode ser diferente do celular.
+            LaunchedEffect(accent, dark) {
+                enableEdgeToEdge(statusBarStyle = statusBarStyle(accent), navigationBarStyle = navigationBarStyle(dark))
+            }
+            AppTheme(accent, dark) { BoilProvider {
               // Surface raiz: define a cor de texto padrão (onBackground) para o tema claro e o escuro.
               Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                 if (!AppLock.unlocked) {
@@ -86,6 +96,10 @@ class MainActivity : FragmentActivity() {
     private fun statusBarStyle(accent: AppAccent) =
         if (accent.darkHeaderText) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+
+    private fun navigationBarStyle(dark: Boolean) =
+        if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
 
     override fun onStart() {
         super.onStart()
