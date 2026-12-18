@@ -91,6 +91,10 @@ class PluggyClient(private val creds: Credentials, private val http: OkHttpClien
         call("PATCH", "/items/$id", "{}")
     }
 
+    /** Dados do titular da conexão. Falha (404/403) quando o banco ou o plano não têm identidade. */
+    suspend fun identity(itemId: String): PIdentity =
+        AppJson.decodeFromString(PIdentity.serializer(), call("GET", "/identity?itemId=$itemId"))
+
     suspend fun accounts(itemId: String): List<PAccount> =
         allPages(PAccount.serializer()) { p -> "/accounts?itemId=$itemId&page=$p" }.distinctBy { it.id }
 

@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.ui.screens
 
+import com.matheus.patrimonio.domain.PersonName
 import androidx.compose.animation.AnimatedVisibility
 import com.matheus.patrimonio.ui.components.scribbleStroke
 import com.matheus.patrimonio.ui.components.roughRoundRect
@@ -281,14 +282,15 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val hide = ui.local.hideValues
     val sync = ui.local.lastSync
     val banks = sync?.items.orEmpty()
+    val owner = sync?.ownerName
     DetailScaffold(
-        "Matheus",
+        PersonName.short(owner) ?: "Seu perfil",
         subtitle = buildString {
             append("${banks.size.coerceAtLeast(ui.local.items.size)} ${if (banks.size == 1) "banco conectado" else "bancos conectados"}")
             sync?.let { append(" · atualizado ${Fmt.ago(it.fetchedAt)}") }
         },
         onBack = onBack,
-        avatar = "M",
+        avatar = PersonName.initials(owner).orEmpty(),
         top = if (d != null) {
             {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

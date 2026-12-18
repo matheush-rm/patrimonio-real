@@ -156,6 +156,8 @@ object SyncService {
         val cards = mutableListOf<CardInfo>()
         val cardTxs = mutableListOf<Tx>()
         val flows = mutableListOf<Flow>()
+        // Nome do titular para o "Olá" e o avatar: identidade da Pluggy ou, se não vier, o dono de uma conta.
+        var ownerName: String? = null
 
         for (ref in items) {
             val item = client.item(ref.id)
@@ -166,7 +168,11 @@ object SyncService {
                 warnings += "$institution: conexão precisa de atenção no Meu Pluggy (${item.status})."
             }
 
+            if (ownerName == null) {
+                ownerName = runCatching { client.identity(ref.id).fullName }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
             for (a in client.accounts(ref.id)) {
+                if (ownerName == null) ownerName = a.owner?.takeIf { it.isNotBlank() }
                 val to = today.plusDays(1)
                 if (a.type == "CREDIT") {
                     val name = a.marketingName ?: a.name ?: "Cartão"
@@ -230,6 +236,7 @@ object SyncService {
             flows = flows,
             cdiAnnual = cdi.await(),
             warnings = warnings,
+            ownerName = ownerName,
         )
     }
 }

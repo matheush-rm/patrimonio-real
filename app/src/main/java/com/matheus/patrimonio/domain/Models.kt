@@ -131,4 +131,6 @@ data class SyncData(
     /** CDI anual (%) mais recente do Banco Central, se disponível. */
     val cdiAnnual: Double? = null,
     val warnings: List<String> = emptyList(),
+    /** Nome do titular como veio do banco (identidade da Pluggy ou dono da conta), se veio. */
+    val ownerName: String? = null,
 )
