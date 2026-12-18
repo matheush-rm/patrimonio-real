@@ -64,23 +64,26 @@ class AccentContrastTest {
     @Test
     fun destaquesLegiveisNoFundoDaPropriaCor() {
         AppAccent.entries.forEach { a ->
-            val d = a.neutrals.dark
+            val d = a.darkBase.tones
             check("${a.label} escuro: destaque sobre o cartão", a.dark.primary, d.surface, 4.5)
             check("${a.label} escuro: destaque sobre o fundo", a.dark.primary, d.background, 4.5)
             check("${a.label} escuro: destaque sobre o cinza", a.dark.primary, d.surfaceVariant, 4.5)
         }
-        Neutrals.entries.forEach { n ->
-            listOf("claro" to n.light, "escuro" to n.dark).forEach { (modo, t) ->
-                check("$n $modo: texto no fundo", t.onSurface, t.background, 7.0)
-                check("$n $modo: texto secundário no cartão", t.onSurfaceVariant, t.surface, 4.5)
-            }
+        val tons = Neutrals.entries.map { "$it claro" to it.light } + DarkBase.entries.map { "$it escuro" to it.tones }
+        tons.forEach { (nome, t) ->
+            check("$nome: texto no fundo", t.onSurface, t.background, 7.0)
+            check("$nome: texto secundário no cartão", t.onSurfaceVariant, t.surface, 4.5)
         }
     }
 
     @Test
     fun pretoDeCadaCor() {
-        listOf(AppAccent.BB, AppAccent.SLAY, AppAccent.BEAR).forEach { assertEquals(Neutrals.BLUE, it.neutrals) }
-        listOf(AppAccent.NUBANK, AppAccent.INTER, AppAccent.CASCA).forEach { assertEquals(Neutrals.WARM, it.neutrals) }
+        listOf(AppAccent.BEAR, AppAccent.NUBANK, AppAccent.PICPAY).forEach { assertEquals(DarkBase.COOL, it.darkBase) }
+        listOf(AppAccent.CASCA, AppAccent.INTER, AppAccent.BB).forEach { assertEquals(DarkBase.WARM, it.darkBase) }
+        listOf(AppAccent.SANTANDER, AppAccent.SLAY).forEach { assertEquals(DarkBase.GRAPHITE, it.darkBase) }
+        assertEquals(0xFF0E1013, DarkBase.COOL.tones.background)
+        assertEquals(0xFF191716, DarkBase.WARM.tones.surface)
+        assertEquals(0xFF18181A, DarkBase.GRAPHITE.tones.surface)
     }
 
     @Test

@@ -15,7 +15,7 @@ class AccentTones(
  * [brand] e [brandDeep] pintam o topo, o menu e os botões flutuantes; [onBrand] é o texto em cima deles
  * (escuro nas cores claras: amarelo, rosa e azul bebê). [light] e [dark] são os destaques do tema claro
  * e do escuro: no claro, o primary das cores claras é um tom mais fechado para dar para ler sobre o branco.
- * O fundo de cada uma vem de [neutrals]. Ficam em Long (ARGB) para os testes de contraste rodarem sem Compose.
+ * O fundo vem de [lightNeutrals] no claro e de [darkBase] no escuro. Ficam em Long (ARGB) para os testes de contraste rodarem sem Compose.
  */
 enum class AppAccent(
     val key: String,
@@ -77,17 +77,22 @@ enum class AppAccent(
         dark = AccentTones(0xFF9ED3F5, 0xFF08304D, 0xFFC6E6FA, 0xFF164A6E, 0xFFD6EEFD),
     );
 
-    /**
-     * Fundo que acompanha a cor, pela teoria das cores: vermelho, amarelo e o rosa ganham um preto frio,
-     * do lado oposto do círculo cromático, para o destaque saltar; verde e azul bebê ganham um preto do
-     * mesmo tom, em harmonia análoga. Roxo, laranja e marrom ficam com o preto quente de antes,
-     * a pedido do Matheus.
-     */
-    val neutrals: Neutrals get() = when (this) {
+    /** Branco levemente tingido do tema claro, igual ao de antes. */
+    val lightNeutrals: Neutrals get() = when (this) {
         NUBANK, INTER, CASCA -> Neutrals.WARM
         BB, SLAY, BEAR -> Neutrals.BLUE
         SANTANDER -> Neutrals.SLATE
         PICPAY -> Neutrals.PINE
+    }
+
+    /**
+     * Preto do tema escuro, nas três bases que o Matheus definiu: fria para azul bebê, roxo e verde,
+     * quente para marrom, laranja e amarelo, e grafite neutro para vermelho e rosa.
+     */
+    val darkBase: DarkBase get() = when (this) {
+        BEAR, NUBANK, PICPAY -> DarkBase.COOL
+        CASCA, INTER, BB -> DarkBase.WARM
+        SANTANDER, SLAY -> DarkBase.GRAPHITE
     }
 
     /** Texto escuro no topo: a barra de status também precisa de ícones escuros. */
@@ -111,28 +116,22 @@ class NeutralTones(
     val onSurfaceVariant: Long,
 )
 
-/** Família de neutros (o "preto" do tema escuro e o branco levemente tingido do claro). */
-enum class Neutrals(val light: NeutralTones, val dark: NeutralTones) {
-    /** Puxado para o marrom: o de antes. */
-    WARM(
-        light = NeutralTones(0xFFF8F6F4, 0xFFFFFFFF, 0xFFF4EFEA, 0xFFE8E0D8, 0xFF1E1B19, 0xFF766D66),
-        dark = NeutralTones(0xFF131110, 0xFF1F1C1A, 0xFF2D2926, 0xFF403A36, 0xFFF0ECE9, 0xFFBCB2AA),
-    ),
-    /** Puxado para o azul-marinho. */
-    BLUE(
-        light = NeutralTones(0xFFF5F7FA, 0xFFFFFFFF, 0xFFEDF1F6, 0xFFDCE3EC, 0xFF161A22, 0xFF636C7C),
-        dark = NeutralTones(0xFF0D1118, 0xFF171C25, 0xFF232A36, 0xFF363E4C, 0xFFECF0F6, 0xFFA7B1C2),
-    ),
-    /** Ardósia puxada para o azul-esverdeado, o oposto do vermelho. */
-    SLATE(
-        light = NeutralTones(0xFFF4F7F7, 0xFFFFFFFF, 0xFFECF1F2, 0xFFDAE3E4, 0xFF151B1C, 0xFF5F6D70),
-        dark = NeutralTones(0xFF0D1315, 0xFF172022, 0xFF232D30, 0xFF364245, 0xFFEAF1F2, 0xFFA5B4B7),
-    ),
-    /** Verde-pinheiro bem escuro, do mesmo tom do verde. */
-    PINE(
-        light = NeutralTones(0xFFF4F7F5, 0xFFFFFFFF, 0xFFECF2EE, 0xFFDAE4DE, 0xFF151C18, 0xFF5F6E66),
-        dark = NeutralTones(0xFF0C1310, 0xFF161F1B, 0xFF222D28, 0xFF34423B, 0xFFEBF2EE, 0xFFA6B6AE),
-    ),
+/** Branco levemente tingido do tema claro. */
+enum class Neutrals(val light: NeutralTones) {
+    WARM(NeutralTones(0xFFF8F6F4, 0xFFFFFFFF, 0xFFF4EFEA, 0xFFE8E0D8, 0xFF1E1B19, 0xFF766D66)),
+    BLUE(NeutralTones(0xFFF5F7FA, 0xFFFFFFFF, 0xFFEDF1F6, 0xFFDCE3EC, 0xFF161A22, 0xFF636C7C)),
+    SLATE(NeutralTones(0xFFF4F7F7, 0xFFFFFFFF, 0xFFECF1F2, 0xFFDAE3E4, 0xFF151B1C, 0xFF5F6D70)),
+    PINE(NeutralTones(0xFFF4F7F5, 0xFFFFFFFF, 0xFFECF2EE, 0xFFDAE4DE, 0xFF151C18, 0xFF5F6E66)),
+}
+
+/** O preto do tema escuro. Fundo e cartões são os valores do Matheus; o resto segue o mesmo tom. */
+enum class DarkBase(val tones: NeutralTones) {
+    /** Slate / Zinc bem sutil. */
+    COOL(NeutralTones(0xFF0E1013, 0xFF15181C, 0xFF1F2328, 0xFF32373E, 0xFFECEEF2, 0xFFA9AFB8)),
+    /** Stone / Espresso bem sutil. */
+    WARM(NeutralTones(0xFF11100F, 0xFF191716, 0xFF24211F, 0xFF38332F, 0xFFF0ECE9, 0xFFB9B1AA)),
+    /** Grafite / Carbon neutro. */
+    GRAPHITE(NeutralTones(0xFF0F0F10, 0xFF18181A, 0xFF232326, 0xFF37373B, 0xFFEEEEF0, 0xFFAEAEB3)),
 }
 
 /** Tema claro, escuro ou o que o celular estiver usando. */

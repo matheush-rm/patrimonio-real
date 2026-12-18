@@ -38,7 +38,7 @@ object Brand {
     val gradient: List<Color> @Composable @ReadOnlyComposable get() = listOf(start, end)
 }
 
-private fun lightColors(a: AppAccent) = a.neutrals.light.let { n ->
+private fun lightColors(a: AppAccent) = a.lightNeutrals.light.let { n ->
     lightColorScheme(
         primary = Color(a.light.primary),
         onPrimary = Color(a.light.onPrimary),
@@ -61,7 +61,7 @@ private fun lightColors(a: AppAccent) = a.neutrals.light.let { n ->
     )
 }
 
-private fun darkColors(a: AppAccent) = a.neutrals.dark.let { n ->
+private fun darkColors(a: AppAccent) = a.darkBase.tones.let { n ->
     darkColorScheme(
         primary = Color(a.dark.primary),
         onPrimary = Color(a.dark.onPrimary),
