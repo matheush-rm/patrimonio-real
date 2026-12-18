@@ -39,6 +39,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import com.matheus.patrimonio.ui.theme.Brand
 
 /*
  * "Boiling line": cada traço é redesenhado com um tremido diferente algumas vezes por segundo,
@@ -202,7 +203,7 @@ fun ScribbleLoader(color: Color, modifier: Modifier = Modifier, size: Dp = 44.dp
 
 /** Rabiscos decorativos (estrelinhas, moedas, espirais) que ficam tremendo no fundo. */
 @Composable
-fun HeaderDoodles(modifier: Modifier = Modifier, color: Color = Color.White.copy(alpha = 0.16f)) {
+fun HeaderDoodles(modifier: Modifier = Modifier, color: Color = Brand.on.copy(alpha = 0.16f)) {
     val boil = LocalBoil.current
     val t = rememberInfiniteTransition(label = "doodles")
     val drift by t.animateFloat(-1f, 1f, infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "d")

@@ -89,14 +89,12 @@ import com.matheus.patrimonio.ui.components.StackBar
 import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
 import com.matheus.patrimonio.ui.components.enterAnim
+import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Coral
-import com.matheus.patrimonio.ui.theme.Apricot
 import com.matheus.patrimonio.ui.theme.Mint
 import com.matheus.patrimonio.ui.theme.MoneyBig
 import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Teal
 import com.matheus.patrimonio.ui.theme.Warning
@@ -158,7 +156,7 @@ fun HomeScreen(
     }
 }
 
-// ---------------------------------------------------------------- Topo laranja
+// ---------------------------------------------------------------- Topo colorido
 
 @Composable
 private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -> Unit, onRefresh: () -> Unit, onNavigate: (Screen) -> Unit) {
@@ -173,21 +171,21 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
             )
             Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Patrimônio real", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge)
+                Text("Patrimônio real", color = Brand.on.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge)
                 InfoDot(
                     "Patrimônio real",
                     "O dinheiro que é seu de verdade: tudo que está guardado menos o que o cartão já comprometeu.\n" +
                         "• Reserva + outras contas\n" +
                         "• Menos o que está comprometido nos cartões (fatura + parcelas futuras)",
-                    tint = Color.White,
+                    tint = Brand.on,
                 )
             }
             if (d != null) {
-                AnimatedAmount(d.realNetWorth, { Fmt.money(it, hide) }, MoneyBig, Color.White)
+                AnimatedAmount(d.realNetWorth, { Fmt.money(it, hide) }, MoneyBig, Brand.on)
             } else {
-                Text("—", color = Color.White, style = MoneyBig)
+                Text("—", color = Brand.on, style = MoneyBig)
             }
-            ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 120.dp, seed = 7)
+            ScribbleUnderline(Brand.on.copy(alpha = 0.55f), width = 120.dp, seed = 7)
             if (d != null) {
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,14 +201,14 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
                 else -> "Ainda sem dados"
             }
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
+                Modifier.clip(RoundedCornerShape(50)).background(Brand.on.copy(alpha = 0.10f))
                     .clickable(enabled = s != null) { showBanks = true }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (ui.syncing) Warning else Mint))
                 Spacer(Modifier.width(8.dp))
-                Text(status, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
+                Text(status, color = Brand.on.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
             }
     }
     val s = ui.local.lastSync

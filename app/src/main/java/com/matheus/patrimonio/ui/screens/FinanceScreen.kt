@@ -123,13 +123,11 @@ import com.matheus.patrimonio.ui.components.StackBar
 import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
 import com.matheus.patrimonio.ui.components.styleOf
+import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Coral
-import com.matheus.patrimonio.ui.theme.Apricot
 import com.matheus.patrimonio.ui.theme.MoneyBig
 import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Warning
 import kotlinx.coroutines.launch
@@ -220,7 +218,7 @@ fun FinanceScreen(
 
 private fun signColor(v: Double) = if (v >= 0) Positive else Negative
 
-// ---------------------------------------------------------------- Topo laranja
+// ---------------------------------------------------------------- Topo colorido
 
 @Composable
 private fun FinanceHeader(
@@ -242,29 +240,29 @@ private fun FinanceHeader(
             val months = view?.months.orEmpty()
             val idx = s?.let { months.indexOf(it.month) } ?: -1
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)),
+                Modifier.clip(RoundedCornerShape(50)).background(Brand.on.copy(alpha = 0.12f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { if (idx > 0) onMonth(months[idx - 1]) }, enabled = idx > 0, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mês anterior", tint = Color.White.copy(alpha = if (idx > 0) 1f else 0.3f))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mês anterior", tint = Brand.on.copy(alpha = if (idx > 0) 1f else 0.3f))
                 }
                 Text(
                     s?.let { Fmt.monthYear(it.month) } ?: "—",
-                    color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    color = Brand.on, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 IconButton(onClick = { if (idx in 0 until months.lastIndex) onMonth(months[idx + 1]) }, enabled = idx in 0 until months.lastIndex, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Próximo mês", tint = Color.White.copy(alpha = if (idx in 0 until months.lastIndex) 1f else 0.3f))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Próximo mês", tint = Brand.on.copy(alpha = if (idx in 0 until months.lastIndex) 1f else 0.3f))
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Text("Sobrou no mês", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge)
+            Text("Sobrou no mês", color = Brand.on.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge)
             if (s != null) {
-                AnimatedAmount(s.net, { Fmt.signed(it, hide) }, MoneyBig, Color.White)
+                AnimatedAmount(s.net, { Fmt.signed(it, hide) }, MoneyBig, Brand.on)
             } else {
-                Text("—", color = Color.White, style = MoneyBig)
+                Text("—", color = Brand.on, style = MoneyBig)
             }
-            ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 120.dp, seed = 8)
+            ScribbleUnderline(Brand.on.copy(alpha = 0.55f), width = 120.dp, seed = 8)
             if (s != null) {
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,12 +277,12 @@ private fun FinanceHeader(
                 }
                 // Mesma largura da linha Entrou/Saiu: o texto costuma quebrar em duas linhas
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brand.on.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(if (s.net >= 0) Positive else Warning))
                     Spacer(Modifier.width(8.dp))
-                    Text(status, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
+                    Text(status, color = Brand.on.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
                 }
             }
     }
@@ -511,7 +509,7 @@ private fun CardSpendSection(d: Dashboard, hide: Boolean, onPick: (BillPart) -> 
         SpendGauge(d.spentThisMonth, d.projectedMonthSpend, d.avgMonthlySpend)
         Spacer(Modifier.height(8.dp))
         LegendRow(MaterialTheme.colorScheme.primary, "Gasto até agora", Fmt.money(d.spentThisMonth, hide))
-        LegendRow(Apricot, "Previsto até o fim do mês", Fmt.money(d.projectedMonthSpend, hide))
+        LegendRow(Brand.projected, "Previsto até o fim do mês", Fmt.money(d.projectedMonthSpend, hide))
         d.avgMonthlySpend?.let { LegendRow(MaterialTheme.colorScheme.onSurface, "Média mensal", Fmt.money(it, hide)) }
 
         if (d.cards.size > 1 && d.cardSpendBySource.isNotEmpty()) {

@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -29,6 +30,8 @@ import com.matheus.patrimonio.ui.screens.LockScreen
 import com.matheus.patrimonio.ui.screens.SettingsScreen
 import com.matheus.patrimonio.ui.screens.SetupScreen
 import com.matheus.patrimonio.ui.screens.SourcesScreen
+import com.matheus.patrimonio.ui.theme.AccentPrefs
+import com.matheus.patrimonio.ui.theme.AppAccent
 import com.matheus.patrimonio.ui.theme.AppTheme
 import com.matheus.patrimonio.ui.components.BoilProvider
 
@@ -36,10 +39,14 @@ import com.matheus.patrimonio.ui.components.BoilProvider
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        AccentPrefs.load(this)
+        enableEdgeToEdge(statusBarStyle = statusBarStyle(AccentPrefs.current))
 
         setContent {
-            AppTheme { BoilProvider {
+            val accent = AccentPrefs.current
+            // Cores claras (amarelo, rosa, azul bebê) têm texto escuro no topo: ícones da barra de status também.
+            LaunchedEffect(accent) { enableEdgeToEdge(statusBarStyle = statusBarStyle(accent)) }
+            AppTheme(accent) { BoilProvider {
               // Surface raiz: define a cor de texto padrão (onBackground) para o tema claro e o escuro.
               Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                 if (!AppLock.unlocked) {
@@ -75,6 +82,10 @@ class MainActivity : FragmentActivity() {
             } }
         }
     }
+
+    private fun statusBarStyle(accent: AppAccent) =
+        if (accent.darkHeaderText) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
 
     override fun onStart() {
         super.onStart()

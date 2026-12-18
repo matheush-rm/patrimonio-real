@@ -76,8 +76,6 @@ import kotlin.math.sin
 import com.matheus.patrimonio.ui.components.BubbleIcon
 import com.matheus.patrimonio.ui.components.InfoSheet
 import com.matheus.patrimonio.ui.components.Pill
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import kotlinx.coroutines.delay
 
 /**

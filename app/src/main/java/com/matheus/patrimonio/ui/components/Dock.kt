@@ -55,11 +55,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import com.matheus.patrimonio.ui.theme.Brand
 
 /** Altura reservada no fim das telas com o menu flutuante, para ele não cobrir o conteúdo. */
 val DOCK_SPACE = 112.dp
@@ -86,7 +85,7 @@ internal fun DrawScope.roughPill(frame: Int, color: Color, seed: Int, insetDp: F
 
 /**
  * Menu flutuante de baixo: abas em pílula + botão redondo da IA ao lado.
- * A aba ativa ganha fundo laranja e mostra o nome; as outras ficam só no ícone.
+ * A aba ativa ganha fundo na cor do app e mostra o nome; as outras ficam só no ícone.
  */
 @Composable
 fun <T> FloatingDock(
@@ -178,10 +177,11 @@ private fun <T> DockTab(item: DockItem<T>, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Botão redondo da IA: gradiente laranja, contorno rabiscado e um leve flutuar. */
+/** Botão redondo da IA: gradiente na cor do app, contorno rabiscado e um leve flutuar. */
 @Composable
 private fun AiDockButton(onClick: () -> Unit) {
     val boil = LocalBoil.current
+    val ink = Brand.on
     val t = rememberInfiniteTransition(label = "ai")
     val bob by t.animateFloat(-2.5f, 2.5f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
     Box(
@@ -189,19 +189,19 @@ private fun AiDockButton(onClick: () -> Unit) {
             .graphicsLayer { translationY = bob * density }
             .shadow(14.dp, CircleShape)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(InterOrange, InterOrangeDeep)))
+            .background(Brush.linearGradient(Brand.gradient))
             .clickable(onClick = onClick)
             .drawWithContent {
                 drawContent()
                 val inset = 3.dp.toPx()
                 scribbleStroke(
                     roughCircle(center, size.minDimension / 2 - inset, boil.value, 1.3f, 61),
-                    Color.White.copy(alpha = 0.5f), 1.6.dp.toPx(),
+                    ink.copy(alpha = 0.5f), 1.6.dp.toPx(),
                 )
             }
             .size(60.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.AutoAwesome, "Perguntar à IA", tint = Color.White, modifier = Modifier.size(26.dp))
+        Icon(Icons.Filled.AutoAwesome, "Perguntar à IA", tint = Brand.on, modifier = Modifier.size(26.dp))
     }
 }

@@ -36,15 +36,14 @@ import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.ui.components.BubbleIcon
 import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.ScribbleUnderline
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
+import com.matheus.patrimonio.ui.theme.Brand
 
 /** Tela mostrada enquanto o app está travado: nenhum valor aparece aqui. */
 @Composable
 fun LockScreen(onUnlock: () -> Unit) {
     val t = rememberInfiniteTransition(label = "lock")
     val pulse by t.animateFloat(1f, 1.08f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(InterOrange, InterOrangeDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(Brand.gradient))) {
         HeaderDoodles(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -52,23 +51,23 @@ fun LockScreen(onUnlock: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.scale(pulse)) {
-                BubbleIcon(Icons.Filled.Lock, seed = 5, size = 96.dp, tint = Color.White, bg = Color.White.copy(alpha = 0.14f))
+                BubbleIcon(Icons.Filled.Lock, seed = 5, size = 96.dp, tint = Brand.on, bg = Brand.on.copy(alpha = 0.14f))
             }
             Spacer(Modifier.height(24.dp))
-            Text("Patrimônio Real", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-            ScribbleUnderline(Color.White.copy(alpha = 0.6f), width = 110.dp)
+            Text("Patrimônio Real", style = MaterialTheme.typography.headlineMedium, color = Brand.on)
+            ScribbleUnderline(Brand.on.copy(alpha = 0.6f), width = 110.dp)
             Spacer(Modifier.height(10.dp))
             Text(
                 "Desbloqueie com a digital ou a senha do celular",
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                color = Color.White.copy(alpha = 0.85f),
+                color = Brand.on.copy(alpha = 0.85f),
             )
             Spacer(Modifier.height(36.dp))
             Button(
                 onClick = onUnlock,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = InterOrange),
+                colors = ButtonDefaults.buttonColors(containerColor = Brand.on, contentColor = Brand.end),
                 modifier = Modifier.height(54.dp),
             ) {
                 Icon(Icons.Filled.Fingerprint, contentDescription = null)

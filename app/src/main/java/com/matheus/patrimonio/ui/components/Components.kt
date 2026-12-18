@@ -80,6 +80,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
+import com.matheus.patrimonio.ui.theme.Brand
 
 // ---------------------------------------------------------------- Estrutura
 
@@ -784,14 +785,14 @@ fun GoalAmounts(saved: Double, missing: Double, hide: Boolean) {
     }
 }
 
-/** Valor com rótulo em cima, num bloco translúcido (topo laranja). */
+/** Valor com rótulo em cima, num bloco translúcido (topo colorido). */
 @Composable
 fun RowScope.HeaderStat(emoji: String, label: String, value: String) {
-    Surface(color = Color.White.copy(alpha = 0.14f), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+    Surface(color = Brand.on.copy(alpha = 0.14f), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text("$emoji  $label", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
+            Text("$emoji  $label", style = MaterialTheme.typography.labelMedium, color = Brand.on.copy(alpha = 0.8f), maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, softWrap = false)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = Brand.on, maxLines = 1, softWrap = false)
         }
     }
 }
