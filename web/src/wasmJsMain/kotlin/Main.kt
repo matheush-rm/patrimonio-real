@@ -38,6 +38,7 @@ import org.w3c.dom.events.Event
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     AppearancePrefs.load(WebContext)
+    com.matheus.patrimonio.web.SafeArea.start()
     ComposeViewport(document.body!!) {
         WithFallbackFonts {
             LaunchedEffect(Unit) { hideSplash() }

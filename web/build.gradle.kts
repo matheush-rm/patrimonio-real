@@ -12,6 +12,28 @@ plugins {
 
 val appSrc = projectDir.resolve("../app/src/main/java/com/matheus/patrimonio").normalize()
 
+// As telas do app Android, copiadas para build/ antes de compilar. Na cópia só muda uma coisa:
+// statusBarsPadding/navigationBarsPadding passam a vir de web/src (SafeArea.kt), porque no
+// navegador os do Compose valem zero e o topo das telas ficava embaixo da barra de horas do iPhone.
+// Os arquivos do Android não são alterados.
+val appUi = tasks.register<Sync>("copyAppUi") {
+    from(appSrc.resolve("ui")) {
+        // Format.kt já vem do web/core; a tela de bloqueio usa biometria do Android;
+        // TextEntryField.kt tem a versão web em web/src (com o botão Colar).
+        exclude("**/Format.kt", "**/LockScreen.kt", "**/TextEntryField.kt")
+    }
+    into(layout.buildDirectory.dir("appUi"))
+    filter { line: String ->
+        when (line.trim()) {
+            "import androidx.compose.foundation.layout.statusBarsPadding" ->
+                "import com.matheus.patrimonio.web.statusBarsPadding"
+            "import androidx.compose.foundation.layout.navigationBarsPadding" ->
+                "import com.matheus.patrimonio.web.navigationBarsPadding"
+            else -> line
+        }
+    }
+}
+
 kotlin {
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
@@ -25,14 +47,7 @@ kotlin {
 
     sourceSets {
         val wasmJsMain by getting {
-            kotlin.srcDir(appSrc.resolve("ui"))
-            kotlin.exclude { el ->
-                val f = el.file
-                // Format.kt já vem do web/core; a tela de bloqueio usa biometria do Android;
-                // TextEntryField.kt tem a versão web em web/src (com o botão Colar).
-                f.path.startsWith(appSrc.path) &&
-                    (f.name == "Format.kt" || f.name == "LockScreen.kt" || f.name == "TextEntryField.kt")
-            }
+            kotlin.srcDir(appUi)
             dependencies {
                 implementation(project(":web:core"))
                 implementation(compose.runtime)
