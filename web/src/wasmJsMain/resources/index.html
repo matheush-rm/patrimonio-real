@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Patrimônio">
+    <meta name="theme-color" content="#1b1b1f">
+    <meta name="referrer" content="no-referrer">
+    <meta name="app-version" content="web">
+    <!-- Só fala com a Pluggy e com o Banco Central; nada de scripts de fora. -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' https://api.pluggy.ai https://api.bcb.gov.br; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+    <title>Patrimônio Real</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="icon" type="image/png" href="icon-180.png">
+    <style>
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1b1b1f; overscroll-behavior: none; }
+        #splash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+                  font: 16px -apple-system, system-ui, sans-serif; color: #e4e1e6; text-align: center; padding: 24px; box-sizing: border-box; }
+        #splash small { display: block; margin-top: 8px; opacity: .7; }
+    </style>
+</head>
+<body>
+<div id="splash">Abrindo o Patrimônio Real…
+    <small id="splash-note">No iPhone, precisa do iOS 18.2 ou mais novo.</small>
+</div>
+<script>
+    // Safari antigo não tem WebAssembly com coleta de lixo (WasmGC): avisa em vez de ficar em branco.
+    window.addEventListener("error", function () {
+        var n = document.getElementById("splash-note");
+        if (n) n.textContent = "Não deu para abrir neste navegador. No iPhone, atualize para o iOS 18.2 ou mais novo.";
+    });
+</script>
+<script src="patrimonio.js"></script>
+</body>
+</html>

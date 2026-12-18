@@ -1,0 +1,73 @@
+name: Versão web (GitHub Pages)
+
+# Publica a versão web (para o iPhone) no GitHub Pages a cada push na main.
+# Não mexe no APK: a release do Android continua no outro workflow.
+# Só publica se o GitHub Pages estiver ligado em Settings → Pages → Source: "GitHub Actions";
+# sem isso, compila e avisa, sem falhar.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Testes de cálculo na versão web
+        run: gradle :web:core:wasmJsNodeTest --no-daemon --stacktrace
+
+      - name: Compilar o site
+        run: gradle :web:wasmJsBrowserDistribution --no-daemon --stacktrace
+
+      - name: Marcar a versão
+        run: sed -i "s|name=\"app-version\" content=\"web\"|name=\"app-version\" content=\"web ${GITHUB_SHA::7}\"|" web/build/dist/wasmJs/productionExecutable/index.html
+
+      - name: GitHub Pages está ligado?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Pages desligado. Ligue em Settings → Pages → Source: GitHub Actions e rode este workflow de novo."
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outputs.enabled == 'true'
+        with:
+          path: web/build/dist/wasmJs/productionExecutable
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
