@@ -58,6 +58,12 @@ enum class AppAccent(
         light = AccentTones(0xFF0F8F45, 0xFFFFFFFF, 0xFF0B7F3A, 0xFFDDF7E6, 0xFF00532A),
         dark = AccentTones(0xFF4BDB82, 0xFF00391A, 0xFF9FEDBB, 0xFF00552B, 0xFFC6F7D7),
     ),
+    UNICLASS(
+        "uniclass", "Azul Itaú Uniclass",
+        brand = 0xFF003399, brandDeep = 0xFF00236B, onBrand = 0xFFFFFFFF, projected = 0xFF8FA8E8,
+        light = AccentTones(0xFF003399, 0xFFFFFFFF, 0xFF00236B, 0xFFE3EAFB, 0xFF001A52),
+        dark = AccentTones(0xFF9DB6FF, 0xFF001A52, 0xFFC3D3FF, 0xFF16357A, 0xFFDCE4FF),
+    ),
     SLAY(
         "slay", "Rosa claro slay 💅",
         brand = 0xFFFFB3D9, brandDeep = 0xFFF57FB8, onBrand = 0xFF5A0B35, projected = 0xFFFFB3D9,
@@ -75,12 +81,6 @@ enum class AppAccent(
         brand = 0xFFA8DAF7, brandDeep = 0xFF6BB9EA, onBrand = 0xFF0B3150, projected = 0xFFA8DAF7,
         light = AccentTones(0xFF2A78AD, 0xFFFFFFFF, 0xFF1D5F8C, 0xFFE1F2FD, 0xFF0B3A5C),
         dark = AccentTones(0xFF9ED3F5, 0xFF08304D, 0xFFC6E6FA, 0xFF164A6E, 0xFFD6EEFD),
-    ),
-    UNICLASS(
-        "uniclass", "Azul Itaú Uniclass",
-        brand = 0xFF003399, brandDeep = 0xFF00236B, onBrand = 0xFFFFFFFF, projected = 0xFF8FA8E8,
-        light = AccentTones(0xFF003399, 0xFFFFFFFF, 0xFF00236B, 0xFFE3EAFB, 0xFF001A52),
-        dark = AccentTones(0xFF9DB6FF, 0xFF001A52, 0xFFC3D3FF, 0xFF16357A, 0xFFDCE4FF),
     );
 
     /** Branco levemente tingido do tema claro, igual ao de antes. */

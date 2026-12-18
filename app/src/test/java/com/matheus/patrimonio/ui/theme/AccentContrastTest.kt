@@ -17,7 +17,7 @@ class AccentContrastTest {
         assertEquals(
             listOf(
                 "Roxo Nubank", "Laranja Inter", "Vermelho Santander", "Amarelo BB", "Verde PicPay",
-                "Rosa claro slay 💅", "Marrom casca de árvore", "Azul bebê future bear 🐻", "Azul Itaú Uniclass",
+                "Azul Itaú Uniclass", "Rosa claro slay 💅", "Marrom casca de árvore", "Azul bebê future bear 🐻",
             ),
             AppAccent.entries.map { it.label },
         )
