@@ -15,7 +15,7 @@ class AccentTones(
  * [brand] e [brandDeep] pintam o topo, o menu e os botões flutuantes; [onBrand] é o texto em cima deles
  * (escuro nas cores claras: amarelo, rosa e azul bebê). [light] e [dark] são os destaques do tema claro
  * e do escuro: no claro, o primary das cores claras é um tom mais fechado para dar para ler sobre o branco.
- * Ficam em Long (ARGB) para os testes de contraste rodarem sem Compose.
+ * O fundo de cada uma vem de [neutrals]. Ficam em Long (ARGB) para os testes de contraste rodarem sem Compose.
  */
 enum class AppAccent(
     val key: String,
@@ -77,6 +77,20 @@ enum class AppAccent(
         dark = AccentTones(0xFF9ED3F5, 0xFF08304D, 0xFFC6E6FA, 0xFF164A6E, 0xFFD6EEFD),
     );
 
+    /**
+     * Fundo que acompanha a cor, pela teoria das cores: cores quentes e vivas (laranja, vermelho, amarelo
+     * e o rosa) ganham um preto frio, do lado oposto do círculo cromático, para o destaque saltar;
+     * cores frias (roxo, verde, azul bebê) ganham um preto do mesmo tom, em harmonia análoga;
+     * o marrom, que é um tom terroso, fica com o preto quente de antes.
+     */
+    val neutrals: Neutrals get() = when (this) {
+        NUBANK -> Neutrals.VIOLET
+        INTER, BB, SLAY, BEAR -> Neutrals.BLUE
+        SANTANDER -> Neutrals.SLATE
+        PICPAY -> Neutrals.PINE
+        CASCA -> Neutrals.WARM
+    }
+
     /** Texto escuro no topo: a barra de status também precisa de ícones escuros. */
     val darkHeaderText: Boolean get() = relativeLuminance(onBrand) < 0.5
 
@@ -85,6 +99,64 @@ enum class AppAccent(
         val DEFAULT = INTER
 
         fun fromKey(key: String?): AppAccent = entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
+/** Fundos, superfícies e textos neutros de um modo, em ARGB. */
+class NeutralTones(
+    val background: Long,
+    val surface: Long,
+    val surfaceVariant: Long,
+    val outline: Long,
+    val onSurface: Long,
+    val onSurfaceVariant: Long,
+)
+
+/** Família de neutros (o "preto" do tema escuro e o branco levemente tingido do claro). */
+enum class Neutrals(val light: NeutralTones, val dark: NeutralTones) {
+    /** Puxado para o marrom: o de antes. */
+    WARM(
+        light = NeutralTones(0xFFF8F6F4, 0xFFFFFFFF, 0xFFF4EFEA, 0xFFE8E0D8, 0xFF1E1B19, 0xFF766D66),
+        dark = NeutralTones(0xFF131110, 0xFF1F1C1A, 0xFF2D2926, 0xFF403A36, 0xFFF0ECE9, 0xFFBCB2AA),
+    ),
+    /** Puxado para o azul-marinho. */
+    BLUE(
+        light = NeutralTones(0xFFF5F7FA, 0xFFFFFFFF, 0xFFEDF1F6, 0xFFDCE3EC, 0xFF161A22, 0xFF636C7C),
+        dark = NeutralTones(0xFF0D1118, 0xFF171C25, 0xFF232A36, 0xFF363E4C, 0xFFECF0F6, 0xFFA7B1C2),
+    ),
+    /** Puxado para o violeta, bem de leve. */
+    VIOLET(
+        light = NeutralTones(0xFFF7F5FA, 0xFFFFFFFF, 0xFFF0ECF6, 0xFFE2DCEC, 0xFF1B1722, 0xFF6C6578),
+        dark = NeutralTones(0xFF110E17, 0xFF1B1724, 0xFF282334, 0xFF3B3449, 0xFFF0ECF6, 0xFFB6ADC6),
+    ),
+    /** Ardósia puxada para o azul-esverdeado, o oposto do vermelho. */
+    SLATE(
+        light = NeutralTones(0xFFF4F7F7, 0xFFFFFFFF, 0xFFECF1F2, 0xFFDAE3E4, 0xFF151B1C, 0xFF5F6D70),
+        dark = NeutralTones(0xFF0D1315, 0xFF172022, 0xFF232D30, 0xFF364245, 0xFFEAF1F2, 0xFFA5B4B7),
+    ),
+    /** Verde-pinheiro bem escuro, do mesmo tom do verde. */
+    PINE(
+        light = NeutralTones(0xFFF4F7F5, 0xFFFFFFFF, 0xFFECF2EE, 0xFFDAE4DE, 0xFF151C18, 0xFF5F6E66),
+        dark = NeutralTones(0xFF0C1310, 0xFF161F1B, 0xFF222D28, 0xFF34423B, 0xFFEBF2EE, 0xFFA6B6AE),
+    ),
+}
+
+/** Tema claro, escuro ou o que o celular estiver usando. */
+enum class ThemeMode(val key: String, val label: String) {
+    SYSTEM("sistema", "Seguir o celular"),
+    LIGHT("claro", "Claro"),
+    DARK("escuro", "Escuro");
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        val DEFAULT = SYSTEM
+
+        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: DEFAULT
     }
 }
 

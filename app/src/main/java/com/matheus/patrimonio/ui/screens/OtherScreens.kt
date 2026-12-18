@@ -2,7 +2,8 @@ package com.matheus.patrimonio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import com.matheus.patrimonio.ui.theme.AppAccent
-import com.matheus.patrimonio.ui.theme.AccentPrefs
+import com.matheus.patrimonio.ui.theme.AppearancePrefs
+import com.matheus.patrimonio.ui.theme.ThemeMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Check
@@ -468,7 +469,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
 
-    DetailScaffold("Ajustes", "Salário, rendimento, cor do app, credenciais e privacidade.", onBack = onBack) {
+    DetailScaffold("Ajustes", "Salário, rendimento, aparência, credenciais e privacidade.", onBack = onBack) {
         ErrorBanner(ui, vm)
         SectionCard(
             "Salário", Icons.Filled.Work, index = 0,
@@ -531,10 +532,17 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             ) { Text("Validar e salvar") }
         }
         SectionCard(
-            "Cor do app", Icons.Filled.Palette, index = 3,
-            info = "Muda o topo, o menu e os destaques no tema claro e no escuro. O ícone do app continua roxo.",
+            "Aparência", Icons.Filled.Palette, index = 3,
+            info = "O tema escolhe entre fundo claro e escuro. A cor muda o topo, o menu e os destaques, " +
+                "e cada uma tem o fundo que combina com ela. O ícone do app continua roxo.",
         ) {
-            AccentPicker(AccentPrefs.current) { AccentPrefs.choose(context, it) }
+            Text("Tema", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            ThemeModePicker(AppearancePrefs.themeMode) { AppearancePrefs.chooseTheme(context, it) }
+            Spacer(Modifier.height(16.dp))
+            Text("Cor", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            AccentPicker(AppearancePrefs.accent) { AppearancePrefs.chooseAccent(context, it) }
         }
         SectionCard(
             "Privacidade", Icons.Filled.Shield, index = 4,
@@ -573,6 +581,33 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { confirmWipe = false; vm.wipeAll() }) { Text("Apagar", color = Negative) } },
             dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancelar") } },
         )
+    }
+}
+
+/** Três opções lado a lado: seguir o celular, claro ou escuro. */
+@Composable
+private fun ThemeModePicker(selected: ThemeMode, onPick: (ThemeMode) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemeMode.entries.forEach { mode ->
+            val on = mode == selected
+            val shape = RoundedCornerShape(50)
+            Box(
+                Modifier.weight(1f).clip(shape)
+                    .background(if (on) scheme.primary else scheme.surfaceVariant)
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onPick(mode) })
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    mode.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (on) scheme.onPrimary else scheme.onSurface,
+                    maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
