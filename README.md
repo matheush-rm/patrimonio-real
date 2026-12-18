@@ -76,9 +76,46 @@ Cada push na `main` compila, testa, assina e publica uma nova release (`v1.0.N`)
 
 Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cada caixinha/porquinho (ex.: 100% do CDI).
 
+## Versão web (iPhone)
+
+Além do APK (que continua sendo o app principal), há uma versão web para abrir no Safari do iPhone:
+**https://matheush-rm.github.io/patrimonio-real/** (depois de ligar o GitHub Pages, abaixo).
+
+- **Mesmo código**: a pasta `web/` compila para WebAssembly os mesmos arquivos de contas
+  (`domain/`, `data/SyncService.kt`, `data/PluggyModels.kt`) e de telas (`ui/`) do app Android, direto de `app/src/main/java`.
+  Nada é copiado. O que só existe no Android ganhou uma versão web em `web/core` e `web/src`:
+  `java.time`, formatação de moeda, `Context`/preferências, compartilhar (vira a folha de compartilhar do iPhone)
+  e o cliente da Pluggy (usa o `fetch` do navegador).
+- **Testes**: os mesmos testes de cálculo do Android rodam na versão web (`gradle :web:core:wasmJsNodeTest`).
+- **Sem servidor**: o navegador fala direto com a Pluggy e com o Banco Central.
+- **Pede iOS 18.2 ou mais novo** (Safari com WebAssembly GC). Dá para usar como app: Compartilhar → **Adicionar à Tela de Início**.
+
+### Diferenças para o Android
+
+- **Sem bloqueio por biometria** dentro do app (o iPhone já pede Face ID para desbloquear).
+- **Credenciais e dados ficam só neste navegador** (localStorage do site), **sem a cifragem do Android Keystore**.
+  O site `matheush-rm.github.io` é o mesmo para todos os seus repositórios com GitHub Pages, então qualquer outro
+  site seu publicado ali conseguiria ler esses dados. "Apagar tudo" em Ajustes limpa.
+  O Safari pode apagar dados de sites não usados por 7 dias; adicionado à Tela de Início isso não acontece.
+- Emojis e símbolos vêm de recortes pequenos das fontes Noto em `web/src/wasmJsMain/resources/fonts` (ver o LEIA-ME de lá).
+
+### Publicar
+
+1. No GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions** (uma vez).
+2. Cada push na `main` roda o workflow **Versão web (GitHub Pages)**, que testa, compila e publica. Sem o Pages ligado,
+   ele compila e só avisa.
+
+O site é público (qualquer um com o link abre a página), mas não leva nenhum dado seu: Client ID, Client Secret e
+Item IDs são digitados no próprio site e ficam no seu navegador. O código, como o resto do repositório, é público.
+
+### Rodar no computador
+
+`gradle :web:wasmJsBrowserDevelopmentRun` abre a versão web no navegador.
+
 ## Desenvolvimento
 
 - Kotlin 2.1, Compose BOM 2024.12, AGP 8.7, minSdk 26.
 - `gradle :app:testDebugUnitTest` roda os testes dos cálculos.
-- Push em qualquer branch fora da `main` roda a checagem (testes + build debug) sem publicar release.
+- `gradle :web:core:wasmJsNodeTest` roda os mesmos testes na versão web; `gradle :web:wasmJsBrowserDistribution` gera o site.
+- Push em qualquer branch fora da `main` roda a checagem (testes + build debug + versão web) sem publicar release.
 - Build local de debug: abra no Android Studio. Release assinada só acontece no CI.

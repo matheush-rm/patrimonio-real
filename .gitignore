@@ -22,3 +22,6 @@ local.properties
 .env.*
 secrets.*
 google-services.json
+
+# Versão web
+kotlin-js-store/

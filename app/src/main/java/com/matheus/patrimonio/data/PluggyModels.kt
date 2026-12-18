@@ -1,0 +1,85 @@
+package com.matheus.patrimonio.data
+
+import kotlinx.serialization.Serializable
+
+// Modelos das respostas da Pluggy. Ficam num arquivo próprio para serem usados também pela
+// versão web (pasta web/), que compila este arquivo para o navegador.
+
+class PluggyException(val code: Int, message: String) : Exception(message)
+
+@Serializable data class PAuth(val apiKey: String)
+@Serializable data class PAuthRequest(val clientId: String, val clientSecret: String)
+@Serializable data class PPage<T>(val results: List<T> = emptyList(), val totalPages: Int? = null, val page: Int? = null)
+@Serializable data class PConnector(val name: String? = null)
+@Serializable data class PItem(
+    val id: String,
+    val status: String? = null,
+    val executionStatus: String? = null,
+    val lastUpdatedAt: String? = null,
+    val connector: PConnector? = null,
+)
+@Serializable data class PCreditData(
+    val creditLimit: Double? = null,
+    val availableCreditLimit: Double? = null,
+    val balanceCloseDate: String? = null,
+    val balanceDueDate: String? = null,
+)
+@Serializable data class PAccount(
+    val id: String,
+    val type: String? = null,
+    val subtype: String? = null,
+    val name: String? = null,
+    val marketingName: String? = null,
+    val balance: Double? = null,
+    val creditData: PCreditData? = null,
+)
+/** Dados extras de compras no cartão (parcelas). Nem todo banco manda. */
+@Serializable data class PCreditCardMetadata(
+    val installmentNumber: Int? = null,
+    val totalInstallments: Int? = null,
+    val totalAmount: Double? = null,
+    val purchaseDate: String? = null,
+    val billId: String? = null,
+)
+@Serializable data class PTransaction(
+    val id: String,
+    val description: String? = null,
+    val amount: Double? = null,
+    val date: String? = null,
+    val type: String? = null,
+    val category: String? = null,
+    /** Ex.: PAGAMENTO_FATURA, ESTORNO, CASHBACK. */
+    val operationType: String? = null,
+    val status: String? = null,
+    val creditCardMetadata: PCreditCardMetadata? = null,
+)
+@Serializable data class PInvestment(
+    val id: String,
+    val name: String? = null,
+    val type: String? = null,
+    val subtype: String? = null,
+    /** Líquido (já descontado IR/IOF). */
+    val balance: Double? = null,
+    /** Bruto — é o valor que o app do banco mostra. */
+    val amount: Double? = null,
+    val amountWithdrawal: Double? = null,
+    val rate: Double? = null,
+    val rateType: String? = null,
+    val annualRate: Double? = null,
+    val lastMonthRate: Double? = null,
+    val status: String? = null,
+)
+@Serializable data class PInvTx(
+    val type: String? = null,
+    val movementType: String? = null,
+    val amount: Double? = null,
+    val netAmount: Double? = null,
+    val value: Double? = null,
+    val quantity: Double? = null,
+    val date: String? = null,
+    val tradeDate: String? = null,
+    val description: String? = null,
+)
+@Serializable data class PError(val message: String? = null)
+@Serializable data class PTxPageV2(val results: List<PTransaction> = emptyList(), val next: String? = null)
+@Serializable data class PItemsV2(val results: List<PItem> = emptyList(), val next: String? = null)
