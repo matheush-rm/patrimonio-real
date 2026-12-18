@@ -13,11 +13,11 @@ class AccentContrastTest {
     }
 
     @Test
-    fun oitoCoresComOsNomesPedidos() {
+    fun noveCoresComOsNomesPedidos() {
         assertEquals(
             listOf(
                 "Roxo Nubank", "Laranja Inter", "Vermelho Santander", "Amarelo BB", "Verde PicPay",
-                "Rosa claro slay 💅", "Marrom casca de árvore", "Azul bebê future bear 🐻",
+                "Azul Itaú Uniclass", "Rosa claro slay 💅", "Marrom casca de árvore", "Azul bebê future bear 🐻",
             ),
             AppAccent.entries.map { it.label },
         )
@@ -78,7 +78,7 @@ class AccentContrastTest {
 
     @Test
     fun pretoDeCadaCor() {
-        listOf(AppAccent.BEAR, AppAccent.NUBANK, AppAccent.PICPAY).forEach { assertEquals(DarkBase.COOL, it.darkBase) }
+        listOf(AppAccent.BEAR, AppAccent.NUBANK, AppAccent.PICPAY, AppAccent.UNICLASS).forEach { assertEquals(DarkBase.COOL, it.darkBase) }
         listOf(AppAccent.CASCA, AppAccent.INTER, AppAccent.BB).forEach { assertEquals(DarkBase.WARM, it.darkBase) }
         listOf(AppAccent.SANTANDER, AppAccent.SLAY).forEach { assertEquals(DarkBase.GRAPHITE, it.darkBase) }
         assertEquals(0xFF0E1013, DarkBase.COOL.tones.background)

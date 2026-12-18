@@ -21,6 +21,9 @@ import java.time.YearMonth
 import kotlin.math.abs
 
 object SyncService {
+    /** Quanto esperar os bancos depois de pedir dados novos. */
+    private val BANK_WAIT: Duration = Duration.ofSeconds(45)
+
 
     fun toLocalDate(raw: String?): LocalDate? {
         if (raw.isNullOrBlank()) return null
@@ -135,13 +138,15 @@ object SyncService {
                     warnings += "${ref.label.ifBlank { "Item" }}: atualização sob demanda indisponível, usando o último dado da Pluggy."
                 }
             }
-            for (attempt in 1..20) {
+            // Espera os bancos por no máximo 45 s; quem não responder fica com o último dado da Pluggy.
+            val waitStart = Instant.now()
+            progress("Aguardando os bancos responderem…")
+            while (Duration.between(waitStart, Instant.now()) < BANK_WAIT) {
                 delay(3_000)
                 val busy = items.any { ref ->
                     runCatching { client.item(ref.id) }.getOrNull()?.status == "UPDATING"
                 }
                 if (!busy) break
-                progress("Aguardando os bancos responderem…")
             }
         }
 
@@ -151,6 +156,8 @@ object SyncService {
         val cards = mutableListOf<CardInfo>()
         val cardTxs = mutableListOf<Tx>()
         val flows = mutableListOf<Flow>()
+        // Nome do titular para o "Olá" e o avatar: identidade da Pluggy ou, se não vier, o dono de uma conta.
+        var ownerName: String? = null
 
         for (ref in items) {
             val item = client.item(ref.id)
@@ -161,7 +168,11 @@ object SyncService {
                 warnings += "$institution: conexão precisa de atenção no Meu Pluggy (${item.status})."
             }
 
+            if (ownerName == null) {
+                ownerName = runCatching { client.identity(ref.id).fullName }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
             for (a in client.accounts(ref.id)) {
+                if (ownerName == null) ownerName = a.owner?.takeIf { it.isNotBlank() }
                 val to = today.plusDays(1)
                 if (a.type == "CREDIT") {
                     val name = a.marketingName ?: a.name ?: "Cartão"
@@ -225,6 +236,7 @@ object SyncService {
             flows = flows,
             cdiAnnual = cdi.await(),
             warnings = warnings,
+            ownerName = ownerName,
         )
     }
 }

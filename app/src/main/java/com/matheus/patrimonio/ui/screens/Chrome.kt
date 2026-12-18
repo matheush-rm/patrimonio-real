@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.ui.screens
 
+import com.matheus.patrimonio.domain.PersonName
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
@@ -75,7 +77,7 @@ internal fun BrandHeader(content: @Composable ColumnScope.() -> Unit) {
 
 /** Avatar com contorno rabiscado; abre o Perfil. */
 @Composable
-internal fun Avatar(initial: String, size: Dp = 42.dp, onClick: (() -> Unit)? = null) {
+internal fun Avatar(initial: String?, size: Dp = 42.dp, onClick: (() -> Unit)? = null) {
     val boil = LocalBoil.current
     val ink = Brand.on
     Box(
@@ -87,7 +89,9 @@ internal fun Avatar(initial: String, size: Dp = 42.dp, onClick: (() -> Unit)? = 
             drawCircle(ink.copy(alpha = 0.18f), radius = this.size.minDimension / 2 - 2.dp.toPx())
             scribbleStroke(roughCircle(center, this.size.minDimension / 2 - 2.dp.toPx(), boil.value, 1.3f, 808), ink.copy(alpha = 0.6f), 1.6.dp.toPx())
         }
-        Text(initial, color = Brand.on, style = if (size > 56.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
+        // Sem nome do banco ainda: um bonequinho no lugar das iniciais.
+        if (initial.isNullOrBlank()) Icon(Icons.Filled.Person, contentDescription = null, tint = Brand.on, modifier = Modifier.size(size * 0.5f))
+        else Text(initial, color = Brand.on, style = if (size > 56.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -114,7 +118,7 @@ internal fun TopBar(
 ) {
     val hide = ui.local.hideValues
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Avatar("M", onClick = onProfile)
+        Avatar(PersonName.initials(ui.local.lastSync?.ownerName), onClick = onProfile)
         Spacer(Modifier.width(12.dp))
         Text(title, color = Brand.on, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         TopIcon(if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Ocultar valores", onClick = onToggleHide)

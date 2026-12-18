@@ -32,6 +32,12 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val marketingName: String? = null,
     val balance: Double? = null,
     val creditData: PCreditData? = null,
+    /** Nome do titular da conta, quando o banco manda. */
+    val owner: String? = null,
+)
+/** Dados cadastrais do titular (GET /identity). Só o nome interessa ao app. */
+@Serializable data class PIdentity(
+    val fullName: String? = null,
 )
 /** Dados extras de compras no cartão (parcelas). Nem todo banco manda. */
 @Serializable data class PCreditCardMetadata(

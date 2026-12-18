@@ -19,14 +19,21 @@ import kotlin.js.Promise
 @Serializable private class FetchResult(val status: Int, val text: String)
 
 @JsFun(
-    """(method, url, headersJson, body) => fetch(url, {
-        method: method,
-        headers: JSON.parse(headersJson),
-        body: body === null ? undefined : body,
-        cache: "no-store",
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-    }).then(r => r.text().then(t => JSON.stringify({ status: r.status, text: t })))"""
+    """(method, url, headersJson, body) => {
+        // Igual ao Android (60 s de leitura): uma chamada travada não segura a atualização para sempre.
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 60000);
+        return fetch(url, {
+            method: method,
+            headers: JSON.parse(headersJson),
+            body: body === null ? undefined : body,
+            cache: "no-store",
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            signal: ctrl.signal,
+        }).then(r => r.text().then(t => JSON.stringify({ status: r.status, text: t })))
+          .finally(() => clearTimeout(timer));
+    }"""
 )
 private external fun jsFetch(method: String, url: String, headersJson: String, body: String?): Promise<JsString>
 
@@ -102,6 +109,10 @@ class PluggyClient(private val creds: Credentials) {
     suspend fun requestUpdate(id: String) {
         call("PATCH", "/items/$id", "{}")
     }
+
+    /** Dados do titular da conexão. Falha (404/403) quando o banco ou o plano não têm identidade. */
+    suspend fun identity(itemId: String): PIdentity =
+        AppJson.decodeFromString(PIdentity.serializer(), call("GET", "/identity?itemId=$itemId"))
 
     suspend fun accounts(itemId: String): List<PAccount> =
         allPages(PAccount.serializer()) { p -> "/accounts?itemId=$itemId&page=$p" }.distinctBy { it.id }

@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.ui.screens
 
+import com.matheus.patrimonio.domain.PersonName
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -163,7 +164,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
     var showBanks by remember { mutableStateOf(false) }
     BrandHeader {
             TopBar(
-                ui, "Olá, Matheus",
+                ui, PersonName.short(ui.local.lastSync?.ownerName)?.let { "Olá, $it" }.orEmpty(),
                 onProfile = { onNavigate(Screen.SOURCES) },
                 onToggleHide = onToggleHide,
                 onRefresh = onRefresh,

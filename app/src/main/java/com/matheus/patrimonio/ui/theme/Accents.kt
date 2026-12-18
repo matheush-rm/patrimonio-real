@@ -58,6 +58,12 @@ enum class AppAccent(
         light = AccentTones(0xFF0F8F45, 0xFFFFFFFF, 0xFF0B7F3A, 0xFFDDF7E6, 0xFF00532A),
         dark = AccentTones(0xFF4BDB82, 0xFF00391A, 0xFF9FEDBB, 0xFF00552B, 0xFFC6F7D7),
     ),
+    UNICLASS(
+        "uniclass", "Azul Itaú Uniclass",
+        brand = 0xFF0031FE, brandDeep = 0xFF0022B3, onBrand = 0xFFFFFFFF, projected = 0xFF8DA2FF,
+        light = AccentTones(0xFF0031FE, 0xFFFFFFFF, 0xFF0022B3, 0xFFE5EBFF, 0xFF001A80),
+        dark = AccentTones(0xFF99AEFF, 0xFF001470, 0xFFC2CFFF, 0xFF1A2E8C, 0xFFDDE3FF),
+    ),
     SLAY(
         "slay", "Rosa claro slay 💅",
         brand = 0xFFFFB3D9, brandDeep = 0xFFF57FB8, onBrand = 0xFF5A0B35, projected = 0xFFFFB3D9,
@@ -80,17 +86,17 @@ enum class AppAccent(
     /** Branco levemente tingido do tema claro, igual ao de antes. */
     val lightNeutrals: Neutrals get() = when (this) {
         NUBANK, INTER, CASCA -> Neutrals.WARM
-        BB, SLAY, BEAR -> Neutrals.BLUE
+        BB, SLAY, BEAR, UNICLASS -> Neutrals.BLUE
         SANTANDER -> Neutrals.SLATE
         PICPAY -> Neutrals.PINE
     }
 
     /**
-     * Preto do tema escuro, nas três bases que o Matheus definiu: fria para azul bebê, roxo e verde,
+     * Preto do tema escuro, nas três bases que o Matheus definiu: fria para os azuis, roxo e verde,
      * quente para marrom, laranja e amarelo, e grafite neutro para vermelho e rosa.
      */
     val darkBase: DarkBase get() = when (this) {
-        BEAR, NUBANK, PICPAY -> DarkBase.COOL
+        BEAR, NUBANK, PICPAY, UNICLASS -> DarkBase.COOL
         CASCA, INTER, BB -> DarkBase.WARM
         SANTANDER, SLAY -> DarkBase.GRAPHITE
     }
