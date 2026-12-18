@@ -97,6 +97,7 @@ import com.matheus.patrimonio.domain.FinanceView
 import com.matheus.patrimonio.domain.Insights
 import com.matheus.patrimonio.domain.Ledger
 import com.matheus.patrimonio.domain.MonthSummary
+import com.matheus.patrimonio.domain.Tx
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
@@ -123,12 +124,12 @@ import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
 import com.matheus.patrimonio.ui.components.styleOf
 import com.matheus.patrimonio.ui.theme.Coral
-import com.matheus.patrimonio.ui.theme.Lilac
+import com.matheus.patrimonio.ui.theme.Apricot
 import com.matheus.patrimonio.ui.theme.MoneyBig
 import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
-import com.matheus.patrimonio.ui.theme.NuPurple
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.InterOrange
+import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Warning
 import kotlinx.coroutines.launch
@@ -137,8 +138,15 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
-/** Filtros do extrato. A categoria vem de um toque em "Para onde vai" / "De onde vem". */
+/** Filtros do extrato. A categoria vem de um toque em "Para onde vai", "De onde vem" ou no cartão de crédito. */
 private enum class Kind(val label: String) { ALL("Tudo"), IN("Entradas"), OUT("Saídas") }
+
+/**
+ * Filtro de categoria do extrato.
+ * @param txs quando vem do cartão: só as compras que formam o valor tocado (de qualquer mês).
+ * @param scope de onde veio, para o chip do filtro (ex.: "Fatura de jan").
+ */
+private data class StatementFilter(val category: Category, val txs: Set<Tx>? = null, val scope: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,11 +166,11 @@ fun FinanceScreen(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var statementY by remember { mutableIntStateOf(0) }
-    var catFilter by remember { mutableStateOf<Category?>(null) }
+    var catFilter by remember { mutableStateOf<StatementFilter?>(null) }
     var detail by remember { mutableStateOf<Entry?>(null) }
 
-    fun pick(c: Category) {
-        catFilter = c
+    fun pick(f: StatementFilter) {
+        catFilter = f
         scope.launch { scroll.animateScrollTo(statementY) }
     }
 
@@ -179,12 +187,12 @@ fun FinanceScreen(
                 // Ao trocar de mês os cartões entram de novo (e os gráficos se redesenham), como na primeira abertura
                 key(summary.month) {
                     Column {
-                        WhereItGoesCard(summary, hide, 0, ::pick)
+                        WhereItGoesCard(summary, hide, 0) { pick(StatementFilter(it)) }
                         // Cartão (gasto do mês + faturas) é sempre o de agora: aparece só no mês atual
                         val d = ui.dashboard
-                        if (summary.isCurrent && (bills != null || d?.cards?.isNotEmpty() == true)) CreditCardCard(bills, d, hide, 1)
+                        if (summary.isCurrent && (bills != null || d?.cards?.isNotEmpty() == true)) CreditCardCard(bills, d, hide, 1) { pick(it) }
                         PaceCard(summary, hide, 2)
-                        WhereItComesCard(summary, hide, 3, ::pick)
+                        WhereItComesCard(summary, hide, 3) { pick(StatementFilter(it)) }
                         InOutCard(view, summary, hide, 4)
                         if (summary.biggestExpenses.isNotEmpty()) BiggestCard(summary, hide, 5) { detail = it }
                         insights?.recurring?.takeIf { it.isNotEmpty() }?.let { RecurringCard(it, hide, 6) }
@@ -212,7 +220,7 @@ fun FinanceScreen(
 
 private fun signColor(v: Double) = if (v >= 0) Positive else Negative
 
-// ---------------------------------------------------------------- Topo roxo
+// ---------------------------------------------------------------- Topo laranja
 
 @Composable
 private fun FinanceHeader(
@@ -226,7 +234,7 @@ private fun FinanceHeader(
     onProfile: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    PurpleHeader {
+    BrandHeader {
             TopBar(ui, "Suas finanças", onProfile, onToggleHide, onRefresh, onSettings)
             Spacer(Modifier.height(14.dp))
 
@@ -386,7 +394,7 @@ private fun billSegments(b: Bill): List<Pair<Double, Color>> {
  * as faturas mês a mês, o ritmo de gasto do mês e o total de todas as faturas.
  */
 @Composable
-private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, index: Int) {
+private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, index: Int, onPick: (StatementFilter) -> Unit) {
     val modes = listOfNotNull(
         BillMode.BILLS.takeIf { bills != null && bills.timeline.isNotEmpty() },
         BillMode.SPEND.takeIf { d != null },
@@ -405,7 +413,8 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
         info = "Tudo do cartão num lugar só, somando os cartões conectados.\n" +
             "• Faturas: abre na atual; deslize para a esquerda para ver as anteriores e para a direita para as próximas (parcelas já contratadas).\n" +
             "• Gastos: quanto já gastou no mês, o previsto até o fim (seu ritmo misturado com o histórico), a divisão por categoria e a média dos últimos 6 meses.\n" +
-            "• Total: todas as faturas somadas.",
+            "• Total: todas as faturas somadas.\n" +
+            "Toque numa categoria para ver no extrato as compras que formam aquele valor.",
     ) {
         if (d != null) {
             if (d.cards.isNotEmpty()) {
@@ -450,6 +459,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                         BillPage(
                             b, hide, seed = 900 + page * 37,
                             title = "Fatura de ${monthName(b.dueMonth)}",
+                            onPick = { p -> onPick(p.toFilter("Fatura de ${Fmt.month(b.dueMonth)}")) },
                             badge = when {
                                 page < cur -> "✅" to "fechada"
                                 page == cur -> dueDay?.let { "🗓️" to "vence ${"%02d".format(it)}/${"%02d".format(b.dueMonth.monthValue)}" } ?: ("🟢" to "aberta")
@@ -458,7 +468,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                         )
                     }
                 }
-                BillMode.SPEND -> if (d != null) CardSpendSection(d, hide)
+                BillMode.SPEND -> if (d != null) CardSpendSection(d, hide) { p -> onPick(p.toFilter("Cartão em ${Fmt.month(YearMonth.from(d.today))}")) }
                 BillMode.ALL -> if (bills != null) Column {
                     val all = bills.all
                     BillHeadline("Todas as faturas", all.total, hide, "📅" to "${bills.months.size} meses")
@@ -472,7 +482,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    BillCategories(all, hide, seedBase = 990)
+                    BillCategories(all, hide, seedBase = 990) { p -> onPick(p.toFilter("Todas as faturas")) }
                 }
             }
         }
@@ -481,7 +491,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
 
 /** Gasto do mês no cartão: termômetro contra a média, divisão por cartão e histórico. */
 @Composable
-private fun CardSpendSection(d: Dashboard, hide: Boolean) {
+private fun CardSpendSection(d: Dashboard, hide: Boolean, onPick: (BillPart) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Text("Gasto em ${monthName(YearMonth.from(d.today))}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -501,7 +511,7 @@ private fun CardSpendSection(d: Dashboard, hide: Boolean) {
         SpendGauge(d.spentThisMonth, d.projectedMonthSpend, d.avgMonthlySpend)
         Spacer(Modifier.height(8.dp))
         LegendRow(MaterialTheme.colorScheme.primary, "Gasto até agora", Fmt.money(d.spentThisMonth, hide))
-        LegendRow(Lilac, "Previsto até o fim do mês", Fmt.money(d.projectedMonthSpend, hide))
+        LegendRow(Apricot, "Previsto até o fim do mês", Fmt.money(d.projectedMonthSpend, hide))
         d.avgMonthlySpend?.let { LegendRow(MaterialTheme.colorScheme.onSurface, "Média mensal", Fmt.money(it, hide)) }
 
         if (d.cards.size > 1 && d.cardSpendBySource.isNotEmpty()) {
@@ -521,7 +531,7 @@ private fun CardSpendSection(d: Dashboard, hide: Boolean) {
             Spacer(Modifier.height(16.dp))
             Text("Por categoria", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            BillCategories(d.cardSpendByCategory, hide, seedBase = 1200)
+            BillCategories(d.cardSpendByCategory, hide, seedBase = 1200, onPick = onPick)
         }
         if (d.spendHistory.size >= 2) {
             Spacer(Modifier.height(16.dp))
@@ -595,16 +605,16 @@ private fun BillHeadline(title: String, total: Double, hide: Boolean, badge: Pai
 }
 
 @Composable
-private fun BillPage(b: Bill, hide: Boolean, seed: Int, title: String, badge: Pair<String, String>?) {
+private fun BillPage(b: Bill, hide: Boolean, seed: Int, title: String, badge: Pair<String, String>?, onPick: (BillPart) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         BillHeadline(title, b.total, hide, badge)
         Spacer(Modifier.height(12.dp))
-        BillCategories(b, hide, seed)
+        BillCategories(b, hide, seed, onPick)
     }
 }
 
 @Composable
-private fun BillCategories(b: Bill, hide: Boolean, seedBase: Int) {
+private fun BillCategories(b: Bill, hide: Boolean, seedBase: Int, onPick: (BillPart) -> Unit) {
     if (b.parts.isEmpty()) {
         Text("Nenhuma compra ainda 🎉", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
@@ -616,7 +626,7 @@ private fun BillCategories(b: Bill, hide: Boolean, seedBase: Int) {
     val shown = if (all) b.parts else b.parts.take(5)
     val max = b.parts.maxOf { it.amount }.coerceAtLeast(0.01)
     Column(Modifier.animateContentSize()) {
-        shown.forEachIndexed { i, p -> BillPartRow(p, sum, max, hide, seedBase + i) }
+        shown.forEachIndexed { i, p -> BillPartRow(p, sum, max, hide, seedBase + i) { onPick(p) } }
     }
     if (b.parts.size > 5) {
         TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas as ${b.parts.size} categorias") }
@@ -627,9 +637,12 @@ private fun BillCategories(b: Bill, hide: Boolean, seedBase: Int) {
 }
 
 @Composable
-private fun BillPartRow(p: BillPart, total: Double, max: Double, hide: Boolean, seed: Int) {
+private fun BillPartRow(p: BillPart, total: Double, max: Double, hide: Boolean, seed: Int, onClick: () -> Unit) {
     val st = styleOf(p.category)
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         CategoryIcon(p.category, 38.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -649,6 +662,9 @@ private fun BillPartRow(p: BillPart, total: Double, max: Double, hide: Boolean, 
         }
     }
 }
+
+/** Do cartão para o extrato: a categoria tocada e as compras que formam o valor dela. */
+private fun BillPart.toFilter(scope: String) = StatementFilter(category, txs.toSet().takeIf { it.isNotEmpty() }, scope)
 
 /** Mês, barra empilhada por categoria (na escala do maior mês) e valor. */
 @Composable
@@ -836,8 +852,8 @@ private fun StatementCard(
     view: FinanceView,
     month: YearMonth,
     hide: Boolean,
-    catFilter: Category?,
-    onCatFilter: (Category?) -> Unit,
+    catFilter: StatementFilter?,
+    onCatFilter: (StatementFilter?) -> Unit,
     index: Int,
     onOpen: (Entry) -> Unit,
 ) {
@@ -846,15 +862,19 @@ private fun StatementCard(
     var showNeutral by remember { mutableStateOf(false) }
     var limit by remember(month, kind, query, catFilter, showNeutral) { mutableIntStateOf(40) }
     LaunchedEffect(catFilter) {
-        catFilter?.let { kind = if (it.type == CategoryType.INCOME) Kind.IN else Kind.ALL }
+        catFilter?.let { kind = if (it.category.type == CategoryType.INCOME) Kind.IN else Kind.ALL }
     }
 
     val q = query.trim().lowercase()
-    // Com busca, procura em todos os meses; sem busca, só no mês escolhido
+    val cat = catFilter?.category
+    val txs = catFilter?.txs
+    // Com busca (ou vindo do cartão, cujas compras podem ser de outros meses), procura em todos os meses;
+    // senão, só no mês escolhido
+    val allMonths = q.isNotEmpty() || txs != null
     val filtered = view.entries.filter { e ->
-        (q.isNotEmpty() || YearMonth.from(e.date) == month) &&
-            (showNeutral || e.counts || catFilter == e.category) &&
-            (catFilter == null || e.category == catFilter) &&
+        (allMonths || YearMonth.from(e.date) == month) &&
+            (showNeutral || e.counts || cat == e.category) &&
+            (cat == null || if (txs != null) e.tx in txs else e.category == cat) &&
             when (kind) { Kind.ALL -> true; Kind.IN -> e.amount > 0; Kind.OUT -> e.amount < 0 } &&
             (q.isEmpty() || q in e.title.lowercase() || q in e.rawDescription.lowercase() || q in e.category.label.lowercase())
     }
@@ -878,10 +898,10 @@ private fun StatementCard(
         )
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            catFilter?.let { c ->
-                val st = styleOf(c)
+            catFilter?.let { f ->
+                val st = styleOf(f.category)
                 Pill(
-                    c.label + "  ✕", st.color, st.color.copy(alpha = 0.14f),
+                    (f.scope?.let { "$it · " } ?: "") + f.category.label + "  ✕", st.color, st.color.copy(alpha = 0.14f),
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onCatFilter(null) },
                 )
             }
@@ -912,7 +932,7 @@ private fun StatementCard(
             filtered.take(limit).groupBy { it.date }.forEach { (day, list) ->
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        dayLabel(day, view.today) + if (q.isNotEmpty() && YearMonth.from(day) != YearMonth.from(view.today)) " ${day.year}" else "",
+                        dayLabel(day, view.today) + if (allMonths && YearMonth.from(day) != YearMonth.from(view.today)) " ${day.year}" else "",
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                     )
                     val net = list.filter { it.counts }.sumOf { it.amount }

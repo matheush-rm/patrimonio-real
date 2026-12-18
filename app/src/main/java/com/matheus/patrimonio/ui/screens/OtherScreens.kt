@@ -82,8 +82,8 @@ import com.matheus.patrimonio.ui.components.ScribbleProgress
 import com.matheus.patrimonio.ui.components.SectionCard
 import com.matheus.patrimonio.ui.components.draftsFrom
 import com.matheus.patrimonio.ui.theme.Negative
-import com.matheus.patrimonio.ui.theme.NuPurple
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.InterOrange
+import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Warning
 import kotlin.math.abs
@@ -123,7 +123,7 @@ private fun FloatingAction(label: String, modifier: Modifier = Modifier, onClick
     Row(
         modifier.navigationBarsPadding().padding(bottom = 16.dp)
             .shadow(14.dp, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(NuPurple, NuPurpleDeep)))
+            .background(Brush.linearGradient(listOf(InterOrange, InterOrangeDeep)))
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,7 +192,7 @@ fun GoalsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val hide = ui.local.hideValues
     DetailScaffold(
         "Metas",
-        subtitle = d?.let { "Aporte médio de ${Fmt.signed(it.netMonthlyContribution, hide)} por mês, rendendo ~${Fmt.pct(it.monthlyYieldRate)} a.m." },
+        subtitle = d?.let { "Aporte de ${Fmt.signed(it.projection.monthlyContribution, hide)} por mês, rendendo ~${Fmt.pct(it.monthlyYieldRate)} a.m." },
         onBack = onBack,
         top = if (d != null) {
             {
@@ -566,7 +566,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
 
 @Composable
 fun LoadingScreen() {
-    Surface(Modifier.fillMaxSize(), color = NuPurple) {
+    Surface(Modifier.fillMaxSize(), color = InterOrange) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             ScribbleLoader(Color.White, size = 56.dp)
         }

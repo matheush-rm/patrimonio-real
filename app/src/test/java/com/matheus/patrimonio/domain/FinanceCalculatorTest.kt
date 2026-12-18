@@ -112,4 +112,33 @@ class FinanceCalculatorTest {
         assertEquals(600.0, d.futureInstallments, 1e-6)
         assertEquals(8_000.0, d.realNetWorth, 1e-6)
     }
+
+    @Test fun goals_useSameContributionAsSixMonthProjection() {
+        // Com salário informado, a projeção usa salário − gastos; a meta tem que usar o mesmo aporte
+        val sync = SyncData(
+            fetchedAt = "x", windowStart = "2026-06-01",
+            sources = listOf(Source("cx", "nu", "Nubank", "Caixinha", SourceKind.INVESTMENT, 10_000.0, rate = RateInfo(cdiPercent = 100.0))),
+            cdiAnnual = 12.0,
+        )
+        val base = LocalState(salary = 5_000.0, salaryDay = 5)
+        val first = FinanceCalculator.compute(sync, base, LocalDate.of(2026, 12, 15))
+        val p = first.projection
+        assertEquals(ContributionSource.SALARY, p.source)
+        assertEquals(p.monthlyContribution, first.netMonthlyContribution, 1e-9)
+
+        // Meta igual ao valor da projeção daqui a 3 meses: a meta tem que dar 3 meses
+        val target = p.points[3].value
+        val d = FinanceCalculator.compute(sync, base.copy(goals = listOf(Goal("g", "Viagem", target))), LocalDate.of(2026, 12, 15))
+        val g = d.goals.single()
+        assertEquals(3.0, g.months!!, 1e-6)
+        assertEquals(p.points[3].month, g.eta)
+    }
+
+    @Test fun reserveContribution_fallsBackInOrder() {
+        assertEquals(ContributionSource.HISTORY, FinanceCalculator.reserveContribution(null, null, null, null, 800.0, 300.0).source)
+        val growth = FinanceCalculator.reserveContribution(null, null, null, null, null, 300.0)
+        assertEquals(ContributionSource.RESERVE_GROWTH, growth.source)
+        assertEquals(300.0, growth.monthly, 1e-9)
+        assertEquals(ContributionSource.NONE, FinanceCalculator.reserveContribution(null, null, null, null, null, null).source)
+    }
 }

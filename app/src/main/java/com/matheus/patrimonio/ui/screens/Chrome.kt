@@ -58,16 +58,16 @@ import com.matheus.patrimonio.ui.components.ScribbleUnderline
 import com.matheus.patrimonio.ui.components.enterAnim
 import com.matheus.patrimonio.ui.components.roughCircle
 import com.matheus.patrimonio.ui.components.scribbleStroke
-import com.matheus.patrimonio.ui.theme.NuPurple
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.InterOrange
+import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 
-/** Fundo roxo com rabiscos e cantos de baixo arredondados, igual em todas as telas. */
+/** Fundo laranja com rabiscos e cantos de baixo arredondados, igual em todas as telas. */
 @Composable
-internal fun PurpleHeader(content: @Composable ColumnScope.() -> Unit) {
+internal fun BrandHeader(content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))
+            .background(Brush.verticalGradient(listOf(InterOrange, InterOrangeDeep)))
     ) {
         HeaderDoodles(Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 22.dp), content = content)
@@ -91,7 +91,7 @@ internal fun Avatar(initial: String, size: Dp = 42.dp, onClick: (() -> Unit)? = 
     }
 }
 
-/** Botão redondo translúcido do topo roxo. */
+/** Botão redondo translúcido do topo laranja. */
 @Composable
 internal fun TopIcon(icon: ImageVector, label: String, enabled: Boolean = true, rotation: Float = 0f, onClick: () -> Unit) {
     Box(
@@ -145,7 +145,7 @@ internal fun RowScope.ShortcutTile(icon: ImageVector, title: String, subtitle: S
 }
 
 /**
- * Esqueleto das telas abertas por cima das abas (Perfil, Metas, Ajustes): topo roxo com voltar,
+ * Esqueleto das telas abertas por cima das abas (Perfil, Metas, Ajustes): topo laranja com voltar,
  * título, subtítulo e um espaço opcional para conteúdo extra no topo.
  */
 @Composable
@@ -160,7 +160,7 @@ internal fun DetailScaffold(
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-            PurpleHeader {
+            BrandHeader {
                 if (onBack != null) TopIcon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
                 else Spacer(Modifier.height(16.dp))
                 Spacer(Modifier.height(16.dp))

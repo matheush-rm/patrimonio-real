@@ -784,7 +784,7 @@ fun GoalAmounts(saved: Double, missing: Double, hide: Boolean) {
     }
 }
 
-/** Valor com rótulo em cima, num bloco translúcido (topo roxo). */
+/** Valor com rótulo em cima, num bloco translúcido (topo laranja). */
 @Composable
 fun RowScope.HeaderStat(emoji: String, label: String, value: String) {
     Surface(color = Color.White.copy(alpha = 0.14f), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {

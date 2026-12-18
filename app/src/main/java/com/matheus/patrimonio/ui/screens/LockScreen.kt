@@ -36,15 +36,15 @@ import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.ui.components.BubbleIcon
 import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.ScribbleUnderline
-import com.matheus.patrimonio.ui.theme.NuPurple
-import com.matheus.patrimonio.ui.theme.NuPurpleDeep
+import com.matheus.patrimonio.ui.theme.InterOrange
+import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 
 /** Tela mostrada enquanto o app está travado: nenhum valor aparece aqui. */
 @Composable
 fun LockScreen(onUnlock: () -> Unit) {
     val t = rememberInfiniteTransition(label = "lock")
     val pulse by t.animateFloat(1f, 1.08f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(NuPurple, NuPurpleDeep)))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(InterOrange, InterOrangeDeep)))) {
         HeaderDoodles(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -68,7 +68,7 @@ fun LockScreen(onUnlock: () -> Unit) {
             Button(
                 onClick = onUnlock,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = NuPurple),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = InterOrange),
                 modifier = Modifier.height(54.dp),
             ) {
                 Icon(Icons.Filled.Fingerprint, contentDescription = null)
