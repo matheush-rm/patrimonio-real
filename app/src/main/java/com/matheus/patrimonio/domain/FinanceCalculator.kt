@@ -18,9 +18,9 @@ data class SourceView(
 )
 
 enum class ContributionSource(val description: String) {
+    RESERVE_GROWTH("média de aportes: quanto a reserva cresceu por mês sem contar o rendimento"),
     SALARY("salário + média dos extras − média do cartão − média de saídas da conta"),
     HISTORY("média do que sobrou nos últimos meses"),
-    RESERVE_GROWTH("crescimento médio da reserva menos o rendimento"),
     NONE("sem histórico ainda, só rendimento"),
 }
 
@@ -153,8 +153,9 @@ object FinanceCalculator {
 
     /**
      * Aporte mensal C da reserva, usado tanto na projeção de 6 meses quanto nas metas. Na ordem:
-     * salário + média dos extras − média do cartão − média de saídas da conta;
-     * senão, a média do que sobrou nos meses passados; senão, o crescimento médio da reserva menos o rendimento.
+     * a média de aportes (crescimento da reserva em cada mês fechado menos o rendimento daquele mês);
+     * sem histórico da reserva, salário + média dos extras − média do cartão − média de saídas da conta;
+     * senão, a média do que sobrou nos meses passados.
      */
     fun reserveContribution(
         salary: Double?,
@@ -164,9 +165,9 @@ object FinanceCalculator {
         avgPastSavings: Double?,
         reserveGrowthContribution: Double?,
     ): ReserveContribution = when {
+        reserveGrowthContribution != null -> ReserveContribution(reserveGrowthContribution, ContributionSource.RESERVE_GROWTH)
         salary != null -> ReserveContribution(salary + (avgExtras ?: 0.0) - (avgCardSpend ?: 0.0) - (avgAccountSpend ?: 0.0), ContributionSource.SALARY)
         avgPastSavings != null -> ReserveContribution(avgPastSavings, ContributionSource.HISTORY)
-        reserveGrowthContribution != null -> ReserveContribution(reserveGrowthContribution, ContributionSource.RESERVE_GROWTH)
         else -> ReserveContribution(0.0, ContributionSource.NONE)
     }
 
@@ -278,7 +279,10 @@ object FinanceCalculator {
         val avgIncrease = diffs.takeIf { it.isNotEmpty() }?.average()
         val avgGrowth = rates.takeIf { it.isNotEmpty() }?.average()
         val currentMonthChange = completed.lastOrNull()?.let { reserve - it.value }
-        val netContribution = avgIncrease?.let { it - reserve * monthlyRate } ?: 0.0
+        // Aporte de cada mês fechado = quanto a reserva cresceu − quanto ela rendeu naquele mês
+        val yieldOf = history.zip(historyYield).associate { (pt, y) -> pt.month to y }
+        val contributions = completed.zipWithNext { a, b -> (b.value - a.value) - (yieldOf[b.month] ?: 0.0) }
+        val avgContribution = contributions.takeIf { it.isNotEmpty() }?.average()
 
         // ---------- Gastos no cartão ----------
         val spendByMonth = sync.cardTxs.groupBy { tx ->
@@ -322,7 +326,7 @@ object FinanceCalculator {
             avgCardSpend = savings.avgCardSpend,
             avgAccountSpend = savings.avgAccountSpend,
             avgPastSavings = savings.avgPastSavings,
-            reserveGrowthContribution = avgIncrease?.let { netContribution },
+            reserveGrowthContribution = avgContribution,
         )
 
         // ---------- Próximos 6 meses ----------

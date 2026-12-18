@@ -533,7 +533,8 @@ private fun ProjectionCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary:
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             p.points.drop(1).forEach { pt -> Pill("${Fmt.month(pt.month)} ${Fmt.money(pt.value, hide)}", MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (p.source != ContributionSource.SALARY) {
+        // Sem histórico da reserva, o salário é a melhor forma de estimar o aporte
+        if (p.source == ContributionSource.HISTORY || p.source == ContributionSource.NONE) {
             TextButton(onClick = onSetSalary) { Text("+ Informar salário para projetar melhor") }
         }
     }

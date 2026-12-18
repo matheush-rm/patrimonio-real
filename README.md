@@ -70,7 +70,7 @@ Cada push na `main` compila, testa, assina e publica uma nova release (`v1.0.N`)
 | Quanto vou guardar | salário (recebido ou a receber) + extras já recebidos + rendimento do mês − cartão previsto − saídas da conta previstas |
 | Extras | entradas na conta que não são o salário (±15% do valor, ±6 dias do dia informado) nem transferências entre suas contas/caixinhas. Extras futuros não são previstos |
 | Saídas da conta | Pix, boletos e débitos, sem pagamento de fatura e sem movimentações entre suas contas (casadas por valor em até 2 dias) |
-| Aporte da reserva (C) | o mesmo na "Reserva em 6 meses" e nas metas: salário + média dos extras − média do cartão − média de saídas da conta; sem salário, a média do que sobrou nos meses passados; sem isso, crescimento médio − rendimento |
+| Aporte da reserva (C) | o mesmo na "Reserva em 6 meses" e nas metas: média de aportes = média de (crescimento da reserva no mês − rendimento do mês) nos meses fechados; sem histórico da reserva, salário + média dos extras − média do cartão − média de saídas da conta; sem salário, a média do que sobrou nos meses passados |
 | Reserva em 6 meses | R(k+1) = R(k)·(1+r) + C |
 | Tempo até a meta | n = ln((G·r + C)/(R·r + C)) / ln(1+r), a mesma conta resolvida para n |
 
