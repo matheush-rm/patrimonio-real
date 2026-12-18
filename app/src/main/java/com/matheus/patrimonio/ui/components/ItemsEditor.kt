@@ -88,18 +88,20 @@ fun ItemsEditor(drafts: List<ItemDraft>, onChange: (List<ItemDraft>) -> Unit, mo
                             val invalid = d.id.isNotBlank() && !isValidItemId(d.id)
                             val support: (@Composable () -> Unit)? =
                                 if (invalid) { { Text("Formato esperado: 8-4-4-4-12 caracteres") } } else null
+                            val setId: (String) -> Unit = { v ->
+                                // Colou um texto com o ID no meio? Fica só com o ID.
+                                val clean = UUID_RE.find(v)?.value?.lowercase() ?: v.trim()
+                                onChange(drafts.map { if (it.key == d.key) it.copy(id = clean) else it })
+                            }
                             OutlinedTextField(
                                 value = d.id,
-                                onValueChange = { v ->
-                                    // Colou um texto com o ID no meio? Fica só com o ID.
-                                    val clean = UUID_RE.find(v)?.value?.lowercase() ?: v.trim()
-                                    onChange(drafts.map { if (it.key == d.key) it.copy(id = clean) else it })
-                                },
+                                onValueChange = setId,
                                 label = { Text("Item ID") },
                                 placeholder = { Text("cole aqui") },
                                 singleLine = true,
                                 isError = invalid,
                                 supportingText = support,
+                                trailingIcon = pasteButton(setId),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 textStyle = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.fillMaxWidth(),
