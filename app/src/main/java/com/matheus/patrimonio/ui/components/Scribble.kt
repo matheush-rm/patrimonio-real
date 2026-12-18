@@ -129,6 +129,21 @@ fun roughPath(
 fun roughRect(r: Rect, frame: Int, amp: Float, seed: Int): Path =
     roughPath(listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft), frame, amp, seed, step = 18f, closed = true)
 
+/** Retângulo de cantos arredondados tremido, para contornar cartões sem cortar nos cantos. */
+fun roughRoundRect(r: Rect, corner: Float, frame: Int, amp: Float, seed: Int): Path {
+    val c = corner.coerceAtMost(minOf(r.width, r.height) / 2)
+    val steps = 5
+    fun arc(cx: Float, cy: Float, from: Double) = (0..steps).map { k ->
+        val a = from + (PI / 2) * k / steps
+        Offset(cx + cos(a).toFloat() * c, cy + sin(a).toFloat() * c)
+    }
+    val pts = arc(r.right - c, r.top + c, -PI / 2) +
+        arc(r.right - c, r.bottom - c, 0.0) +
+        arc(r.left + c, r.bottom - c, PI / 2) +
+        arc(r.left + c, r.top + c, PI)
+    return roughPath(pts, frame, amp, seed, step = 14f, closed = true)
+}
+
 fun roughCircle(c: Offset, radius: Float, frame: Int, amp: Float, seed: Int, points: Int = 18): Path {
     val pts = (0 until points).map { i ->
         val a = (i.toFloat() / points) * 2 * PI.toFloat()

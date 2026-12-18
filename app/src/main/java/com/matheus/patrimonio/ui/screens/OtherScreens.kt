@@ -2,14 +2,15 @@ package com.matheus.patrimonio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import com.matheus.patrimonio.ui.components.scribbleStroke
-import com.matheus.patrimonio.ui.components.roughRect
+import com.matheus.patrimonio.ui.components.roughRoundRect
 import com.matheus.patrimonio.ui.components.roughPill
 import com.matheus.patrimonio.ui.components.roughCircle
 import com.matheus.patrimonio.ui.components.LocalBoil
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -595,7 +596,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
 }
 
 private fun ThemeMode.icon(): ImageVector = when (this) {
-    ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+    ThemeMode.SYSTEM -> Icons.Filled.PhoneAndroid
     ThemeMode.LIGHT -> Icons.Filled.LightMode
     ThemeMode.DARK -> Icons.Filled.DarkMode
 }
@@ -612,7 +613,7 @@ private fun ThemeModePicker(selected: ThemeMode, onPick: (ThemeMode) -> Unit) {
             Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50))
                     .background(if (on) scheme.primaryContainer else scheme.surfaceVariant)
-                    .drawBehind { if (on) roughPill(boil.value, ink, seed = 300 + mode.ordinal) }
+                    .drawBehind { if (on) roughPill(boil.value, ink, seed = 300 + mode.ordinal, insetDp = 1.5f) }
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onPick(mode) }),
                 contentAlignment = Alignment.Center,
             ) {
@@ -640,20 +641,27 @@ private fun AccentPicker(selected: AppAccent, onPick: (AppAccent) -> Unit) {
     }
 }
 
+private val CARD_CORNER = 18.dp
+
 @Composable
 private fun AccentOption(accent: AppAccent, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val boil = LocalBoil.current
     val ink = scheme.primary
-    val ring = Color(accent.brandDeep)
+    val brand = Color(accent.brand)
+    val deep = Color(accent.brandDeep)
     Row(
-        modifier.clip(RoundedCornerShape(18.dp))
+        modifier.clip(RoundedCornerShape(CARD_CORNER))
             .background(if (on) scheme.primaryContainer else scheme.surfaceVariant)
             .drawBehind {
                 if (on) {
-                    val inset = 3.dp.toPx()
+                    // Contorno em cima da borda do cartão, seguindo os cantos arredondados.
+                    val inset = 1.5.dp.toPx()
                     scribbleStroke(
-                        roughRect(Rect(inset, inset, size.width - inset, size.height - inset), boil.value, 1.4f, 500 + accent.ordinal),
+                        roughRoundRect(
+                            Rect(inset, inset, size.width - inset, size.height - inset),
+                            CARD_CORNER.toPx() - inset, boil.value, 1.4f, 500 + accent.ordinal,
+                        ),
                         ink, 2.dp.toPx(),
                     )
                 }
@@ -663,22 +671,15 @@ private fun AccentOption(accent: AppAccent, on: Boolean, modifier: Modifier, onC
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).drawBehind {
-                // Rabisco em volta da bolinha, na cor dela.
-                scribbleStroke(
-                    roughCircle(center, size.minDimension / 2 - 1.dp.toPx(), boil.value, 1.3f, 700 + accent.ordinal),
-                    ring.copy(alpha = if (on) 1f else 0.7f), (if (on) 2.dp else 1.5.dp).toPx(),
-                )
+            Modifier.size(38.dp).drawBehind {
+                // A própria bolinha é rabiscada: preenchida com o degradê da cor e contornada com o tom fechado.
+                val blob = roughCircle(center, size.minDimension / 2 - 2.dp.toPx(), boil.value, 1.6f, 700 + accent.ordinal)
+                drawPath(blob, Brush.linearGradient(listOf(brand, deep), start = Offset.Zero, end = Offset(size.width, size.height)))
+                scribbleStroke(blob, deep, (if (on) 2.dp else 1.5.dp).toPx())
             },
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(accent.brand), Color(accent.brandDeep)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (on) Icon(Icons.Filled.Check, null, tint = Color(accent.onBrand), modifier = Modifier.size(16.dp))
-            }
+            if (on) Icon(Icons.Filled.Check, null, tint = Color(accent.onBrand), modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(
