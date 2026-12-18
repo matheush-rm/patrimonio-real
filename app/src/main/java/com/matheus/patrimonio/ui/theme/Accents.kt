@@ -60,9 +60,9 @@ enum class AppAccent(
     ),
     UNICLASS(
         "uniclass", "Azul Itaú Uniclass",
-        brand = 0xFF003399, brandDeep = 0xFF00236B, onBrand = 0xFFFFFFFF, projected = 0xFF8FA8E8,
-        light = AccentTones(0xFF003399, 0xFFFFFFFF, 0xFF00236B, 0xFFE3EAFB, 0xFF001A52),
-        dark = AccentTones(0xFF9DB6FF, 0xFF001A52, 0xFFC3D3FF, 0xFF16357A, 0xFFDCE4FF),
+        brand = 0xFF0031FE, brandDeep = 0xFF0022B3, onBrand = 0xFFFFFFFF, projected = 0xFF8DA2FF,
+        light = AccentTones(0xFF0031FE, 0xFFFFFFFF, 0xFF0022B3, 0xFFE5EBFF, 0xFF001A80),
+        dark = AccentTones(0xFF99AEFF, 0xFF001470, 0xFFC2CFFF, 0xFF1A2E8C, 0xFFDDE3FF),
     ),
     SLAY(
         "slay", "Rosa claro slay 💅",
