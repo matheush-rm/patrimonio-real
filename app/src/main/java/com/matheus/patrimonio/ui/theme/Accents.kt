@@ -78,17 +78,16 @@ enum class AppAccent(
     );
 
     /**
-     * Fundo que acompanha a cor, pela teoria das cores: cores quentes e vivas (laranja, vermelho, amarelo
-     * e o rosa) ganham um preto frio, do lado oposto do círculo cromático, para o destaque saltar;
-     * cores frias (roxo, verde, azul bebê) ganham um preto do mesmo tom, em harmonia análoga;
-     * o marrom, que é um tom terroso, fica com o preto quente de antes.
+     * Fundo que acompanha a cor, pela teoria das cores: vermelho, amarelo e o rosa ganham um preto frio,
+     * do lado oposto do círculo cromático, para o destaque saltar; verde e azul bebê ganham um preto do
+     * mesmo tom, em harmonia análoga. Roxo, laranja e marrom ficam com o preto quente de antes,
+     * a pedido do Matheus.
      */
     val neutrals: Neutrals get() = when (this) {
-        NUBANK -> Neutrals.VIOLET
-        INTER, BB, SLAY, BEAR -> Neutrals.BLUE
+        NUBANK, INTER, CASCA -> Neutrals.WARM
+        BB, SLAY, BEAR -> Neutrals.BLUE
         SANTANDER -> Neutrals.SLATE
         PICPAY -> Neutrals.PINE
-        CASCA -> Neutrals.WARM
     }
 
     /** Texto escuro no topo: a barra de status também precisa de ícones escuros. */
@@ -123,11 +122,6 @@ enum class Neutrals(val light: NeutralTones, val dark: NeutralTones) {
     BLUE(
         light = NeutralTones(0xFFF5F7FA, 0xFFFFFFFF, 0xFFEDF1F6, 0xFFDCE3EC, 0xFF161A22, 0xFF636C7C),
         dark = NeutralTones(0xFF0D1118, 0xFF171C25, 0xFF232A36, 0xFF363E4C, 0xFFECF0F6, 0xFFA7B1C2),
-    ),
-    /** Puxado para o violeta, bem de leve. */
-    VIOLET(
-        light = NeutralTones(0xFFF7F5FA, 0xFFFFFFFF, 0xFFF0ECF6, 0xFFE2DCEC, 0xFF1B1722, 0xFF6C6578),
-        dark = NeutralTones(0xFF110E17, 0xFF1B1724, 0xFF282334, 0xFF3B3449, 0xFFF0ECF6, 0xFFB6ADC6),
     ),
     /** Ardósia puxada para o azul-esverdeado, o oposto do vermelho. */
     SLATE(

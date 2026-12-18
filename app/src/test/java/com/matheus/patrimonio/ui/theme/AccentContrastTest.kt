@@ -78,9 +78,9 @@ class AccentContrastTest {
     }
 
     @Test
-    fun coresQuentesGanhamPretoFrio() {
-        listOf(AppAccent.INTER, AppAccent.BB, AppAccent.SLAY, AppAccent.BEAR).forEach { assertEquals(Neutrals.BLUE, it.neutrals) }
-        assertEquals(Neutrals.WARM, AppAccent.CASCA.neutrals)
+    fun pretoDeCadaCor() {
+        listOf(AppAccent.BB, AppAccent.SLAY, AppAccent.BEAR).forEach { assertEquals(Neutrals.BLUE, it.neutrals) }
+        listOf(AppAccent.NUBANK, AppAccent.INTER, AppAccent.CASCA).forEach { assertEquals(Neutrals.WARM, it.neutrals) }
     }
 
     @Test
