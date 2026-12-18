@@ -1,6 +1,13 @@
 package com.matheus.patrimonio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import com.matheus.patrimonio.ui.theme.AppAccent
+import com.matheus.patrimonio.ui.theme.AccentPrefs
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,9 +88,8 @@ import com.matheus.patrimonio.ui.components.ScribbleLoader
 import com.matheus.patrimonio.ui.components.ScribbleProgress
 import com.matheus.patrimonio.ui.components.SectionCard
 import com.matheus.patrimonio.ui.components.draftsFrom
+import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Negative
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Warning
 import kotlin.math.abs
@@ -116,21 +122,21 @@ private fun Hint(text: String) {
     }
 }
 
-/** Botão principal flutuante em pílula roxa, no mesmo espírito do menu de baixo. */
+/** Botão principal flutuante em pílula na cor escolhida, no mesmo espírito do menu de baixo. */
 @Composable
 private fun FloatingAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Row(
         modifier.navigationBarsPadding().padding(bottom = 16.dp)
             .shadow(14.dp, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(InterOrange, InterOrangeDeep)))
+            .background(Brush.linearGradient(Brand.gradient))
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Add, null, tint = Color.White)
+        Icon(Icons.Filled.Add, null, tint = Brand.on)
         Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Text(label, color = Brand.on, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -174,7 +180,7 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(50),
             ) {
-                if (ui.syncing) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+                if (ui.syncing) CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
                 else Text("Validar e salvar")
             }
             ui.syncStep?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
@@ -462,7 +468,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
 
-    DetailScaffold("Ajustes", "Salário, rendimento, credenciais e privacidade.", onBack = onBack) {
+    DetailScaffold("Ajustes", "Salário, rendimento, cor do app, credenciais e privacidade.", onBack = onBack) {
         ErrorBanner(ui, vm)
         SectionCard(
             "Salário", Icons.Filled.Work, index = 0,
@@ -525,7 +531,13 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             ) { Text("Validar e salvar") }
         }
         SectionCard(
-            "Privacidade", Icons.Filled.Shield, index = 3,
+            "Cor do app", Icons.Filled.Palette, index = 3,
+            info = "Muda o topo, o menu e os destaques no tema claro e no escuro. O ícone do app continua roxo.",
+        ) {
+            AccentPicker(AccentPrefs.current) { AccentPrefs.choose(context, it) }
+        }
+        SectionCard(
+            "Privacidade", Icons.Filled.Shield, index = 4,
             info = "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android.",
         ) {
             Text(
@@ -564,11 +576,53 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     }
 }
 
+/** Grade com as cores do app, duas por linha; a escolhida ganha contorno e um visto. */
+@Composable
+private fun AccentPicker(selected: AppAccent, onPick: (AppAccent) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppAccent.entries.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { a -> AccentOption(a, a == selected, Modifier.weight(1f)) { onPick(a) } }
+                if (pair.size < 2) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentOption(accent: AppAccent, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier.clip(shape)
+            .background(if (on) scheme.primaryContainer else scheme.surfaceVariant)
+            .border(2.dp, if (on) scheme.primary else Color.Transparent, shape)
+            .selectable(selected = on, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(accent.brand), Color(accent.brandDeep)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (on) Icon(Icons.Filled.Check, null, tint = Color(accent.onBrand), modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            accent.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (on) scheme.onPrimaryContainer else scheme.onSurface,
+            maxLines = 2,
+        )
+    }
+}
+
 @Composable
 fun LoadingScreen() {
-    Surface(Modifier.fillMaxSize(), color = InterOrange) {
+    Surface(Modifier.fillMaxSize(), color = Brand.start) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            ScribbleLoader(Color.White, size = 56.dp)
+            ScribbleLoader(Brand.on, size = 56.dp)
         }
     }
 }

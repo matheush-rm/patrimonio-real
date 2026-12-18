@@ -58,16 +58,15 @@ import com.matheus.patrimonio.ui.components.ScribbleUnderline
 import com.matheus.patrimonio.ui.components.enterAnim
 import com.matheus.patrimonio.ui.components.roughCircle
 import com.matheus.patrimonio.ui.components.scribbleStroke
-import com.matheus.patrimonio.ui.theme.InterOrange
-import com.matheus.patrimonio.ui.theme.InterOrangeDeep
+import com.matheus.patrimonio.ui.theme.Brand
 
-/** Fundo laranja com rabiscos e cantos de baixo arredondados, igual em todas as telas. */
+/** Fundo na cor escolhida com rabiscos e cantos de baixo arredondados, igual em todas as telas. */
 @Composable
 internal fun BrandHeader(content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .background(Brush.verticalGradient(listOf(InterOrange, InterOrangeDeep)))
+            .background(Brush.verticalGradient(Brand.gradient))
     ) {
         HeaderDoodles(Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 22.dp), content = content)
@@ -78,26 +77,27 @@ internal fun BrandHeader(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun Avatar(initial: String, size: Dp = 42.dp, onClick: (() -> Unit)? = null) {
     val boil = LocalBoil.current
+    val ink = Brand.on
     Box(
         Modifier.size(size).clip(CircleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(size)) {
-            drawCircle(Color.White.copy(alpha = 0.18f), radius = this.size.minDimension / 2 - 2.dp.toPx())
-            scribbleStroke(roughCircle(center, this.size.minDimension / 2 - 2.dp.toPx(), boil.value, 1.3f, 808), Color.White.copy(alpha = 0.6f), 1.6.dp.toPx())
+            drawCircle(ink.copy(alpha = 0.18f), radius = this.size.minDimension / 2 - 2.dp.toPx())
+            scribbleStroke(roughCircle(center, this.size.minDimension / 2 - 2.dp.toPx(), boil.value, 1.3f, 808), ink.copy(alpha = 0.6f), 1.6.dp.toPx())
         }
-        Text(initial, color = Color.White, style = if (size > 56.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
+        Text(initial, color = Brand.on, style = if (size > 56.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
     }
 }
 
-/** Botão redondo translúcido do topo laranja. */
+/** Botão redondo translúcido do topo colorido. */
 @Composable
 internal fun TopIcon(icon: ImageVector, label: String, enabled: Boolean = true, rotation: Float = 0f, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(40.dp).clip(CircleShape).background(Brand.on.copy(alpha = 0.12f)).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(20.dp).rotate(rotation)) }
+    ) { Icon(icon, label, tint = Brand.on.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(20.dp).rotate(rotation)) }
 }
 
 /**
@@ -116,7 +116,7 @@ internal fun TopBar(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Avatar("M", onClick = onProfile)
         Spacer(Modifier.width(12.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Brand.on, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         TopIcon(if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Ocultar valores", onClick = onToggleHide)
         Spacer(Modifier.width(8.dp))
         val t = rememberInfiniteTransition(label = "spin")
@@ -145,7 +145,7 @@ internal fun RowScope.ShortcutTile(icon: ImageVector, title: String, subtitle: S
 }
 
 /**
- * Esqueleto das telas abertas por cima das abas (Perfil, Metas, Ajustes): topo laranja com voltar,
+ * Esqueleto das telas abertas por cima das abas (Perfil, Metas, Ajustes): topo colorido com voltar,
  * título, subtítulo e um espaço opcional para conteúdo extra no topo.
  */
 @Composable
@@ -171,13 +171,13 @@ internal fun DetailScaffold(
                             Spacer(Modifier.width(14.dp))
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                            ScribbleUnderline(Color.White.copy(alpha = 0.55f), width = 90.dp)
+                            Text(title, color = Brand.on, style = MaterialTheme.typography.headlineMedium)
+                            ScribbleUnderline(Brand.on.copy(alpha = 0.55f), width = 90.dp)
                         }
                     }
                     subtitle?.let {
                         Spacer(Modifier.height(6.dp))
-                        Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                        Text(it, color = Brand.on.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
                     }
                     if (top != null) { Spacer(Modifier.height(14.dp)); top.invoke(this) }
                 }

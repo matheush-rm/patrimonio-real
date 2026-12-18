@@ -1,6 +1,6 @@
 # Patrimônio Real
 
-App Android (Kotlin + Jetpack Compose, visual com o laranja do Inter) que lê Nubank e Inter pela **Pluggy (Meu Pluggy, gratuito)** e responde:
+App Android (Kotlin + Jetpack Compose, visual com cor escolhida em Ajustes: oito opções, laranja Inter por padrão; ícone roxo Nubank) que lê Nubank e Inter pela **Pluggy (Meu Pluggy, gratuito)** e responde:
 
 - **Quanto dinheiro eu tenho de verdade** — reserva (contas + caixinhas + porquinho) menos tudo que está comprometido no cartão.
 - **Quanto a reserva rende no mês** — previsto e acumulado até hoje, usando a taxa de cada aplicação e o **CDI do dia** (Banco Central).

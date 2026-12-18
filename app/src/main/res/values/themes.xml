@@ -1,9 +1,10 @@
 <resources>
-    <color name="inter_orange">#FF7A00</color>
+    <!-- Ícone e abertura ficam sempre no roxo Nubank; a cor de dentro do app é escolhida em Ajustes. -->
+    <color name="nubank_purple">#820AD1</color>
 
     <style name="Theme.Patrimonio" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/inter_orange</item>
-        <item name="android:statusBarColor">@color/inter_orange</item>
+        <item name="android:windowBackground">@color/nubank_purple</item>
+        <item name="android:statusBarColor">@color/nubank_purple</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>
