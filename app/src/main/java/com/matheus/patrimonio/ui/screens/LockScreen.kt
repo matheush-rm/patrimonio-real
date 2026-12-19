@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.ui.screens
 
+import com.matheus.patrimonio.ui.APP_NAME
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -54,7 +55,7 @@ fun LockScreen(onUnlock: () -> Unit) {
                 BubbleIcon(Icons.Filled.Lock, seed = 5, size = 96.dp, tint = Brand.on, bg = Brand.on.copy(alpha = 0.14f))
             }
             Spacer(Modifier.height(24.dp))
-            Text("Patrimônio Real", style = MaterialTheme.typography.headlineMedium, color = Brand.on)
+            Text(APP_NAME, style = MaterialTheme.typography.headlineMedium, color = Brand.on)
             ScribbleUnderline(Brand.on.copy(alpha = 0.6f), width = 110.dp)
             Spacer(Modifier.height(10.dp))
             Text(

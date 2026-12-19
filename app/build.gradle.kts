@@ -20,6 +20,7 @@ android {
         targetSdk = 35
         versionCode = ciVersionCode
         versionName = "1.0.$ciVersionCode"
+        resValue("string", "app_name", providers.gradleProperty("appName").get())
     }
 
     signingConfigs {
@@ -51,6 +52,7 @@ android {
     }
     buildFeatures {
         compose = true
+        resValues = true
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

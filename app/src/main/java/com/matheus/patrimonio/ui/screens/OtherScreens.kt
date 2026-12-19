@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.ui.screens
 
+import com.matheus.patrimonio.ui.APP_NAME
 import com.matheus.patrimonio.domain.PersonName
 import androidx.compose.animation.AnimatedVisibility
 import com.matheus.patrimonio.ui.components.scribbleStroke
@@ -671,7 +672,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         }
         version?.let {
             Text(
-                "Patrimônio Real v$it",
+                "$APP_NAME v$it",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

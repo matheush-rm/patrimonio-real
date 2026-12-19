@@ -68,3 +68,12 @@ kotlin {
         }
     }
 }
+
+// Nome do app (gradle.properties) no título e no manifest. Ícones e o resto passam sem mudar.
+tasks.named<ProcessResources>("wasmJsProcessResources") {
+    val appName = providers.gradleProperty("appName").get()
+    inputs.property("appName", appName)
+    filesMatching(listOf("index.html", "manifest.webmanifest")) {
+        filter { line: String -> line.replace("\${appName}", appName) }
+    }
+}

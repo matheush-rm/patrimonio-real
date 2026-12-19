@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.security
 
+import com.matheus.patrimonio.ui.APP_NAME
 import android.os.Build
 import android.os.SystemClock
 import androidx.biometric.BiometricManager
@@ -89,7 +90,7 @@ object AppLock {
         )
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Patrimônio Real")
+                .setTitle(APP_NAME)
                 .setSubtitle("Use a digital ou a senha do celular")
                 .setAllowedAuthenticators(authenticators)
                 .build(),

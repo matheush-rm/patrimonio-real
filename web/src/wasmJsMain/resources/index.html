@@ -13,7 +13,7 @@
     <!-- Só fala com a Pluggy e com o Banco Central; nada de scripts de fora. -->
     <meta http-equiv="Content-Security-Policy"
           content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' https://api.pluggy.ai https://api.bcb.gov.br; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
-    <title>Patrimônio Real</title>
+    <title>${appName}</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icon-180.png">
     <link rel="icon" type="image/png" href="icon-180.png">
@@ -25,7 +25,7 @@
     </style>
 </head>
 <body>
-<div id="splash">Abrindo o Patrimônio Real…
+<div id="splash">Abrindo o ${appName}…
     <small id="splash-note">No iPhone, precisa do iOS 18.2 ou mais novo.</small>
 </div>
 <script>
