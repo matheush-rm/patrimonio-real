@@ -135,7 +135,8 @@ fun HomeScreen(
             }
             ui.error?.let { err -> Banner(err, Negative, onDismissError) }
             if (d != null) {
-                ui.local.lastSync?.warnings?.forEach { w -> Banner(w, Warning, null) }
+                // Avisos de "atualização sob demanda indisponível" de versões antigas não aparecem mais
+                ui.local.lastSync?.warnings?.filterNot { "sob demanda" in it }?.forEach { w -> Banner(w, Warning, null) }
                 ReserveCard(d, hide, 0)
                 SavingsCard(d, hide, 1, onOpenStatement) { onNavigate(Screen.SETTINGS) }
                 EndOfMonthCard(d, hide, 2)
@@ -200,7 +201,8 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
             val s = ui.local.lastSync
             val status = when {
                 ui.syncing -> ui.syncStep ?: "Atualizando…"
-                s != null -> "Atualizado ${Fmt.ago(s.fetchedAt)}"
+                // A data dos dados é a da última leitura dos bancos pela Pluggy (a mais antiga, se forem vários)
+                s != null -> "Dados de " + (Fmt.dateTime(s.items.mapNotNull { it.lastUpdatedAt }.minOrNull() ?: s.fetchedAt) ?: Fmt.ago(s.fetchedAt))
                 else -> "Ainda sem dados"
             }
             Row(

@@ -66,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -177,6 +178,10 @@ fun FinanceScreen(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var statementY by remember { mutableIntStateOf(0) }
+    // Onde ficam os cartões do mês e, dentro deles, a fatura (para o atalho de Cartões do Patrimônio)
+    var cardsY by remember { mutableIntStateOf(0) }
+    var billY by remember { mutableIntStateOf(-1) }
+    var pending by remember { mutableStateOf<StatementPreset?>(null) }
     var catFilter by remember { mutableStateOf<StatementFilter?>(null) }
     var detail by remember { mutableStateOf<Entry?>(null) }
 
@@ -185,17 +190,26 @@ fun FinanceScreen(
         scope.launch { scroll.animateScrollTo(statementY) }
     }
 
-    // Veio de um toque no Patrimônio: mês atual, extrato filtrado e rolado até ele
-    LaunchedEffect(preset, view) {
-        val p = preset ?: return@LaunchedEffect
+    // Veio de um toque no Patrimônio. Guarda o pedido aqui antes de limpar no ViewModel: limpar muda
+    // a chave do efeito de baixo e cancelaria a rolagem no meio (era o que acontecia).
+    LaunchedEffect(preset) {
+        if (preset != null) {
+            pending = preset
+            onPresetHandled()
+        }
+    }
+    LaunchedEffect(pending, view) {
+        val p = pending ?: return@LaunchedEffect
         val v = view ?: return@LaunchedEffect
         onMonth(YearMonth.from(v.today))
         val billTxs = bills?.current?.parts?.flatMap { it.txs }?.toSet()?.takeIf { it.isNotEmpty() }
         catFilter = if (p == StatementPreset.CARD && billTxs != null) StatementFilter(txs = billTxs, scope = "Fatura aberta", preset = p)
             else StatementFilter(preset = p)
-        onPresetHandled()
-        delay(400) // espera a troca de aba e o extrato aparecer
-        scroll.animateScrollTo(statementY)
+        delay(450) // espera a troca de aba e os cartões do mês aparecerem
+        // Cartões vai para a fatura; o resto, para o extrato já filtrado
+        val target = if (p == StatementPreset.CARD && billY >= 0) cardsY + billY else statementY
+        scroll.animateScrollTo(target)
+        pending = null
     }
 
     PullToRefreshBox(
@@ -210,11 +224,17 @@ fun FinanceScreen(
                 Spacer(Modifier.height(10.dp))
                 // Ao trocar de mês os cartões entram de novo (e os gráficos se redesenham), como na primeira abertura
                 key(summary.month) {
-                    Column {
+                    Column(Modifier.onGloballyPositioned { cardsY = it.positionInParent().y.toInt() }) {
                         WhereItGoesCard(summary, hide, 0) { pick(StatementFilter(it)) }
                         // Cartão (gasto do mês + faturas) é sempre o de agora: aparece só no mês atual
                         val d = ui.dashboard
-                        if (summary.isCurrent && (bills != null || d?.cards?.isNotEmpty() == true)) CreditCardCard(bills, d, hide, 1) { pick(it) }
+                        if (summary.isCurrent && (bills != null || d?.cards?.isNotEmpty() == true)) {
+                            Box(Modifier.onGloballyPositioned { billY = it.positionInParent().y.toInt() }) {
+                                CreditCardCard(bills, d, hide, 1) { pick(it) }
+                            }
+                        } else {
+                            SideEffect { billY = -1 }
+                        }
                         PaceCard(summary, hide, 2)
                         WhereItComesCard(summary, hide, 3) { pick(StatementFilter(it)) }
                         InOutCard(view, summary, hide, 4)

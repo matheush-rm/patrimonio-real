@@ -184,12 +184,20 @@ class YearMonth private constructor(val year: Int, val monthValue: Int) : Compar
     }
 }
 
-class ZonedDateTime internal constructor(private val date: LocalDate, val zone: ZoneId) {
+class ZonedDateTime internal constructor(
+    private val date: LocalDate,
+    val zone: ZoneId,
+    val hour: Int = 0,
+    val minute: Int = 0,
+) {
     fun toLocalDate(): LocalDate = date
 }
 
 class Instant private constructor(internal val i: KInstant) : Comparable<Instant> {
-    fun atZone(zone: ZoneId): ZonedDateTime = ZonedDateTime(LocalDate.wrap(i.toLocalDateTime(zone.tz).date), zone)
+    fun atZone(zone: ZoneId): ZonedDateTime {
+        val t = i.toLocalDateTime(zone.tz)
+        return ZonedDateTime(LocalDate.wrap(t.date), zone, t.hour, t.minute)
+    }
     fun toEpochMilli(): Long = i.toEpochMilliseconds()
     val epochSecond: Long get() = i.epochSeconds
     fun plusSeconds(s: Long): Instant = Instant(i + s.seconds)

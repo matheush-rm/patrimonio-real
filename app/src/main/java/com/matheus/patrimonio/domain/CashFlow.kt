@@ -149,6 +149,8 @@ object CashFlow {
         cardSpendByMonth: Map<YearMonth, Double>,
         /** Fatura aberta de todos os cartões: vai sair de qualquer jeito, então é o piso do gasto no cartão. */
         openBill: Double = 0.0,
+        /** Extrato já montado por quem chama; sem ele, monto aqui. */
+        ledger: FinanceView? = null,
     ): SavingsView {
         val month = YearMonth.from(today)
         val dim = today.lengthOfMonth()
@@ -161,7 +163,7 @@ object CashFlow {
             list.groupBy { YearMonth.from(it.date) }.mapValues { (_, l) -> l.sumOf { abs(it.flow.amount) } }
         val incomeByMonth = sumBy(incomes)
         // Saídas da conta pela mesma conta de Finanças (extrato categorizado), para os dois lugares baterem.
-        val expenseByMonth = runCatching { accountOutflowsByMonth(Ledger.build(sync, state, today)) }
+        val expenseByMonth = runCatching { accountOutflowsByMonth(ledger ?: Ledger.build(sync, state, today)) }
             .getOrElse { sumBy(expenses) }
 
         val incomeThisMonth = incomeByMonth[month] ?: 0.0
@@ -269,4 +271,13 @@ object CashFlow {
         view.entries.filter { it.origin == EntryOrigin.ACCOUNT }
             .groupBy { YearMonth.from(it.date) }
             .mapValues { (_, l) -> Ledger.expenseOf(l) }
+
+    /**
+     * Gasto no cartão por mês a partir do mesmo extrato de Finanças, líquido de estornos e cashback
+     * do cartão (eles abatem a fatura). Compras com data futura ficam de fora, como no extrato.
+     */
+    fun cardOutflowsByMonth(view: FinanceView): Map<YearMonth, Double> =
+        view.entries.filter { it.origin == EntryOrigin.CARD }
+            .groupBy { YearMonth.from(it.date) }
+            .mapValues { (_, l) -> -l.sumOf { it.amount } }
 }

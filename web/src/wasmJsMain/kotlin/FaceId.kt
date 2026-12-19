@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,7 +43,8 @@ import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.ScribbleUnderline
 import com.matheus.patrimonio.ui.theme.Brand
 
-// Entrar com Face ID (ou Touch ID / digital) na versão web, com uma passkey do próprio aparelho.
+// Entrar com Face ID no iPhone (Touch ID no Mac, Windows Hello no PC, a trava do celular no Android)
+// na versão web, com uma passkey do próprio aparelho.
 // A passkey só confirma que é você: nada vai para servidor nenhum, e o app continua guardando
 // os dados no navegador como antes. Faz o papel da tela de bloqueio por biometria do Android.
 
@@ -104,6 +106,43 @@ private external fun verifyPasskey(key: String, onResult: (Int) -> Unit)
 @JsFun("() => Date.now()")
 private external fun nowMs(): Double
 
+// Nome do desbloqueio de cada sistema, para não falar em Face ID num Android ou num PC.
+@JsFun("""() => {
+  const ua = navigator.userAgent || '';
+  const touch = navigator.maxTouchPoints > 1;
+  if (/iPhone|iPod/.test(ua)) return 'iphone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch)) return 'ipad';
+  if (/Android/.test(ua)) return 'android';
+  if (/Macintosh/.test(ua)) return 'mac';
+  if (/Windows/.test(ua)) return 'windows';
+  return 'other';
+}""")
+private external fun platformName(): String
+
+/** Como chamar o desbloqueio neste aparelho: "o Face ID", "a trava do celular"… */
+private object Unlock {
+    private val p = platformName()
+    /** Nome curto para botões: "Face ID", "Touch ID", "Windows Hello" ou null (genérico). */
+    val name: String? = when (p) {
+        "iphone", "ipad" -> "Face ID"
+        "mac" -> "Touch ID"
+        "windows" -> "Windows Hello"
+        else -> null
+    }
+    /** Com artigo, para frases: "o Face ID", "a trava do celular". */
+    val phrase: String = when (p) {
+        "iphone", "ipad" -> "o Face ID"
+        "mac" -> "o Touch ID"
+        "windows" -> "o Windows Hello"
+        "android" -> "a trava do celular (digital, rosto ou o seu app de senhas)"
+        else -> "a trava do aparelho"
+    }
+    val short: String = name?.let { "o $it" } ?: if (p == "android") "a trava do celular" else "a trava do aparelho"
+    val activate: String = name?.let { "Ativar $it" } ?: "Ativar trava"
+    /** Rosto no iPhone e no iPad; digital nos outros. */
+    val icon get() = if (p == "iphone" || p == "ipad") Icons.Filled.Face else Icons.Filled.Fingerprint
+}
+
 /** Estado do bloqueio da versão web. */
 object FaceIdLock {
     enum class State { CHECKING, OFF, ASK_SETUP, LOCKED, UNLOCKED }
@@ -114,7 +153,7 @@ object FaceIdLock {
         private set
     private var hiddenAt: Double? = null
 
-    /** Tempo fora do app que volta a pedir o Face ID. */
+    /** Tempo fora do app que volta a pedir o desbloqueio. */
     private const val RELOCK_MS = 60_000.0
 
     fun start() {
@@ -147,7 +186,7 @@ object FaceIdLock {
             when (r) {
                 1 -> state = State.UNLOCKED
                 0 -> message = "Não deu para confirmar. Tente de novo."
-                else -> message = "O Face ID não respondeu. Tente de novo."
+                else -> message = "${Unlock.short.replaceFirstChar { it.uppercase() }} não respondeu. Tente de novo."
             }
         }
     }
@@ -158,7 +197,7 @@ object FaceIdLock {
             when (r) {
                 1 -> state = State.UNLOCKED
                 0 -> message = "Ativação cancelada. Tente de novo ou deixe para depois."
-                else -> message = "Não consegui ativar o Face ID neste navegador."
+                else -> message = "Não consegui ativar ${Unlock.short} neste navegador."
             }
         }
     }
@@ -176,7 +215,7 @@ object FaceIdLock {
     }
 }
 
-/** Tela de entrar com Face ID ou de ativar. Nenhum valor aparece aqui. */
+/** Tela de entrar (Face ID, Touch ID, trava do celular…) ou de ativar. Nenhum valor aparece aqui. */
 @Composable
 fun FaceIdScreen(setup: Boolean, onWipe: () -> Unit) {
     val t = rememberInfiniteTransition(label = "faceid")
@@ -190,15 +229,15 @@ fun FaceIdScreen(setup: Boolean, onWipe: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.scale(pulse)) {
-                BubbleIcon(if (setup) Icons.Filled.Face else Icons.Filled.Lock, seed = 5, size = 96.dp, tint = Brand.on, bg = Brand.on.copy(alpha = 0.14f))
+                BubbleIcon(if (setup) Unlock.icon else Icons.Filled.Lock, seed = 5, size = 96.dp, tint = Brand.on, bg = Brand.on.copy(alpha = 0.14f))
             }
             Spacer(Modifier.height(24.dp))
             Text("Patrimônio Real", style = MaterialTheme.typography.headlineMedium, color = Brand.on)
             ScribbleUnderline(Brand.on.copy(alpha = 0.6f), width = 110.dp)
             Spacer(Modifier.height(10.dp))
             Text(
-                if (setup) "Use o Face ID para abrir o app. Seus valores ficam escondidos até você confirmar."
-                else "Entre com o Face ID",
+                if (setup) "Use ${Unlock.phrase} para abrir o app. Seus valores ficam escondidos até você confirmar."
+                else "Entre com ${Unlock.short}",
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = Brand.on.copy(alpha = 0.85f),
@@ -214,9 +253,9 @@ fun FaceIdScreen(setup: Boolean, onWipe: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = Brand.on, contentColor = Brand.end),
                 modifier = Modifier.height(54.dp),
             ) {
-                Icon(Icons.Filled.Face, contentDescription = null)
+                Icon(Unlock.icon, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
-                Text(if (setup) "Ativar Face ID" else "Entrar", style = MaterialTheme.typography.titleSmall)
+                Text(if (setup) Unlock.activate else "Entrar", style = MaterialTheme.typography.titleSmall)
             }
             Spacer(Modifier.height(12.dp))
             if (setup) {
@@ -230,7 +269,7 @@ fun FaceIdScreen(setup: Boolean, onWipe: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmWipe = false },
             title = { Text("Apagar e configurar de novo?") },
-            text = { Text("Sem o Face ID não dá para abrir. Posso apagar os dados deste aparelho para você conectar a Pluggy de novo.") },
+            text = { Text("Sem ${Unlock.short} não dá para abrir. Posso apagar os dados deste aparelho para você conectar a Pluggy de novo.") },
             confirmButton = {
                 TextButton(onClick = { confirmWipe = false; onWipe(); FaceIdLock.forget() }) { Text("Apagar tudo") }
             },
