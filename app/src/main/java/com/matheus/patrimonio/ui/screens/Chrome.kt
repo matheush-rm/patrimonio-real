@@ -56,22 +56,28 @@ import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.BubbleIcon
 import com.matheus.patrimonio.ui.components.HeaderDoodles
 import com.matheus.patrimonio.ui.components.LocalBoil
+import com.matheus.patrimonio.ui.components.READABLE_CONTENT
 import com.matheus.patrimonio.ui.components.ScribbleUnderline
+import com.matheus.patrimonio.ui.components.WIDE_CONTENT
+import com.matheus.patrimonio.ui.components.contentWidth
 import com.matheus.patrimonio.ui.components.enterAnim
 import com.matheus.patrimonio.ui.components.roughCircle
 import com.matheus.patrimonio.ui.components.scribbleStroke
 import com.matheus.patrimonio.ui.theme.Brand
 
-/** Fundo na cor escolhida com rabiscos e cantos de baixo arredondados, igual em todas as telas. */
+/**
+ * Fundo na cor escolhida com rabiscos e cantos de baixo arredondados, igual em todas as telas.
+ * A cor vai de ponta a ponta; o conteúdo para em [maxWidth], alinhado com os cartões de baixo.
+ */
 @Composable
-internal fun BrandHeader(content: @Composable ColumnScope.() -> Unit) {
+internal fun BrandHeader(maxWidth: Dp = WIDE_CONTENT, content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
             .background(Brush.verticalGradient(Brand.gradient))
     ) {
         HeaderDoodles(Modifier.matchParentSize())
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 22.dp), content = content)
+        Column(Modifier.contentWidth(maxWidth).statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 22.dp), content = content)
     }
 }
 
@@ -164,7 +170,7 @@ internal fun DetailScaffold(
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-            BrandHeader {
+            BrandHeader(READABLE_CONTENT) {
                 if (onBack != null) TopIcon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
                 else Spacer(Modifier.height(16.dp))
                 Spacer(Modifier.height(16.dp))
@@ -187,7 +193,7 @@ internal fun DetailScaffold(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            content()
+            Column(Modifier.contentWidth(READABLE_CONTENT), content = content)
             Spacer(Modifier.navigationBarsPadding().height(96.dp))
         }
         overlay?.invoke(this)

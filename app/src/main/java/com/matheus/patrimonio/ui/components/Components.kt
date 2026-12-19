@@ -74,6 +74,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextMeasurer
@@ -286,7 +289,7 @@ fun LegendRow(
         // Pesos dividem a linha: um valor longo quebra linha em vez de espremer o rótulo até sumir
         Text(
             value, style = MaterialTheme.typography.bodyMedium, color = valueColor, textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp),
+            modifier = Modifier.weight(1f).padding(start = 12.dp),
         )
         if (onClick != null) {
             Icon(
@@ -414,9 +417,29 @@ internal fun rememberSelection(): ChartSelection {
     return sel
 }
 
-/** Toque e arraste horizontal escolhem o ponto; arraste vertical continua rolando a tela. */
+/** Posição do mouse enquanto passa por cima sem apertar; null quando sai. O toque do dedo não chega aqui. */
+internal fun Modifier.mouseHover(key: Any?, onHover: PointerInputScope.(Offset?) -> Unit): Modifier =
+    pointerInput(key) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                val p = event.changes.firstOrNull() ?: continue
+                if (p.type != PointerType.Mouse) continue
+                when (event.type) {
+                    PointerEventType.Enter, PointerEventType.Move -> if (!p.pressed) onHover(this@pointerInput, p.position)
+                    PointerEventType.Exit -> onHover(this@pointerInput, null)
+                }
+            }
+        }
+    }
+
+/** Toque e arraste horizontal escolhem o ponto; arraste vertical continua rolando a tela. Com mouse, basta passar por cima. */
 internal fun Modifier.chartTouch(sel: ChartSelection, count: Int, indexAt: (x: Float, width: Float) -> Int): Modifier =
     this
+        .mouseHover(count) { o ->
+            sel.touching = o != null
+            sel.index = o?.let { indexAt(it.x, size.width.toFloat()).coerceIn(0, count - 1) }
+        }
         .pointerInput(count) {
             detectTapGestures(onPress = { o ->
                 sel.touching = true
