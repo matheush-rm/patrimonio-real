@@ -1,5 +1,6 @@
 package com.matheus.patrimonio.web
 
+import com.matheus.patrimonio.ui.APP_NAME
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -63,13 +64,13 @@ private external fun hasPasskey(key: String): Boolean
 private external fun forgetPasskey(key: String)
 
 // Resultado: 1 deu certo, 0 cancelado ou recusado, -1 erro.
-@JsFun("""(key, onResult) => {
+@JsFun("""(key, name, onResult) => {
   try {
     const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
     navigator.credentials.create({ publicKey: {
       challenge: rnd(32),
-      rp: { name: 'Patrimônio Real' },
-      user: { id: rnd(16), name: 'Patrimônio Real', displayName: 'Patrimônio Real' },
+      rp: { name },
+      user: { id: rnd(16), name, displayName: name },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
       timeout: 60000,
@@ -80,7 +81,7 @@ private external fun forgetPasskey(key: String)
     }, e => onResult(e && e.name === 'NotAllowedError' ? 0 : -1));
   } catch (e) { onResult(-1); }
 }""")
-private external fun registerPasskey(key: String, onResult: (Int) -> Unit)
+private external fun registerPasskey(key: String, name: String, onResult: (Int) -> Unit)
 
 @JsFun("""(key, onResult) => {
   try {
@@ -191,7 +192,7 @@ object FaceIdLock {
 
     fun setup() {
         message = null
-        registerPasskey(PASSKEY_KEY) { r ->
+        registerPasskey(PASSKEY_KEY, APP_NAME) { r ->
             when (r) {
                 1 -> state = State.UNLOCKED
                 0 -> message = "Ativação cancelada. Tente de novo ou deixe para depois."
@@ -230,7 +231,7 @@ fun FaceIdScreen(setup: Boolean, onWipe: () -> Unit) {
                 BubbleIcon(if (setup) Unlock.icon else Icons.Filled.Lock, seed = 5, size = 96.dp, tint = Brand.on, bg = Brand.on.copy(alpha = 0.14f))
             }
             Spacer(Modifier.height(24.dp))
-            Text("Patrimônio Real", style = MaterialTheme.typography.headlineMedium, color = Brand.on)
+            Text(APP_NAME, style = MaterialTheme.typography.headlineMedium, color = Brand.on)
             ScribbleUnderline(Brand.on.copy(alpha = 0.6f), width = 110.dp)
             Spacer(Modifier.height(10.dp))
             Text(

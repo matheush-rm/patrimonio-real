@@ -1,4 +1,4 @@
-# Patrimônio Real
+# Waddles
 
 App Android (Kotlin + Jetpack Compose, visual com cor escolhida em Ajustes: oito opções, laranja Inter por padrão; ícone roxo Nubank) que lê Nubank e Inter pela **Pluggy (Meu Pluggy, gratuito)** e responde:
 

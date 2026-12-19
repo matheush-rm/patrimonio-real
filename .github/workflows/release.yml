@@ -45,7 +45,7 @@ jobs:
             PW=$(openssl rand -hex 24)
             keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -storetype PKCS12 -alias tmp \
               -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" \
-              -dname "CN=Patrimonio Real (temp)" >/dev/null 2>&1
+              -dname "CN=Waddles (temp)" >/dev/null 2>&1
             echo "::add-mask::$PW"
             echo "SIGNING_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_ALIAS=tmp" >> "$GITHUB_ENV"
@@ -68,7 +68,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Patrimônio Real v1.0.${{ github.run_number }}
+          name: Waddles v1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           body: |

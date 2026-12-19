@@ -1,6 +1,7 @@
 <resources>
     <!-- Ícone e abertura ficam sempre no roxo Nubank; a cor de dentro do app é escolhida em Ajustes. -->
     <color name="nubank_purple">#820AD1</color>
+    <color name="icon_purple">#7F05DB</color>
 
     <style name="Theme.Patrimonio" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/nubank_purple</item>
