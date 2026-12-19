@@ -89,7 +89,7 @@ globalThis.WaddlesVault = (() => {
   let pending = null; // passkey criada, falta confirmar para receber a chave
   const addFace = async (id, salt, prf) => {
     const wrap = await seal(await faceKey(prf), "face", raw);
-    saveMeta({ ...meta(), face: { id, salt, wrap } });
+    saveMeta({ ...meta(), face: { id, salt, wrap }, noFace: undefined });
     pending = null;
     return "ok";
   };

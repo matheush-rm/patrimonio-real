@@ -160,6 +160,12 @@ object FaceIdLock {
     var firstPin by mutableStateOf<String?>(null)
         private set
     private var faceAvailable = false
+    /** A ativação falhou antes neste aparelho: não oferece sozinho, só se a pessoa pedir. */
+    var canRetryFace by mutableStateOf(false)
+        private set
+    /** Pediu para tentar ativar de novo: oferece logo depois do PIN. */
+    var retryFace by mutableStateOf(false)
+        private set
     private var hiddenAt: Double? = null
 
     /** Tempo fora do app que volta a pedir o desbloqueio. */
@@ -179,6 +185,7 @@ object FaceIdLock {
     private fun reset() {
         message = null
         firstPin = null
+        retryFace = false
         busy = false
         go(if (vaultExists()) State.LOCKED else State.NEW_PIN)
     }
@@ -186,6 +193,7 @@ object FaceIdLock {
     private fun go(next: State) {
         hasFace = vaultHasFace()
         hasPin = vaultHasPin()
+        canRetryFace = faceAvailable && !hasFace && vaultNoFace()
         state = next
     }
 
@@ -267,7 +275,9 @@ object FaceIdLock {
         pin.toSet().size == 1 || pin in "0123456789" || pin in "9876543210"
 
     private fun afterPin() {
-        go(if (faceAvailable && !vaultHasFace() && !vaultNoFace()) State.ASK_FACE else State.UNLOCKED)
+        val offer = retryFace || !vaultNoFace()
+        retryFace = false
+        go(if (faceAvailable && !vaultHasFace() && offer) State.ASK_FACE else State.UNLOCKED)
     }
 
     fun enableFace() = run(::vaultEnableFace) { r ->
@@ -275,9 +285,14 @@ object FaceIdLock {
             "ok" -> go(State.UNLOCKED)
             "again" -> message = "Quase lá: toque de novo para confirmar."
             "cancel" -> message = "Ativação cancelada. Tente de novo ou deixe para depois."
-            "unsupported" -> message = "Este navegador não consegue proteger os dados com ${Unlock.short}. Continue só com o PIN."
+            "unsupported" -> message = "Seu gerenciador de senhas ou navegador não suporta proteger os dados com passkey (falta a extensão PRF). " +
+                "Tente salvar em outro lugar ou continue só com o PIN."
             else -> message = "Não consegui ativar ${Unlock.short} neste navegador."
         }
+    }
+
+    fun toggleRetryFace() {
+        retryFace = !retryFace
     }
 
     fun skipFace() {
@@ -300,7 +315,7 @@ fun FaceIdScreen(onWipe: () -> Unit) {
     val creating = state == FaceIdLock.State.NEW_PIN
     val locked = state == FaceIdLock.State.LOCKED
     val pinPad = creating || (locked && lock.hasPin && (choosePin || !lock.hasFace))
-    val face = (state == FaceIdLock.State.ASK_FACE && !vaultNoFace()) || (locked && lock.hasFace && !pinPad)
+    val face = state == FaceIdLock.State.ASK_FACE || (locked && lock.hasFace && !pinPad)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(Brand.gradient))) {
         HeaderDoodles(Modifier.fillMaxSize())
         Column(
@@ -320,6 +335,7 @@ fun FaceIdScreen(onWipe: () -> Unit) {
                     creating && lock.firstPin != null -> "Digite o mesmo PIN de novo"
                     creating -> "Crie um PIN de 4 dígitos. Ele protege seus dados neste aparelho e não dá para recuperar."
                     state == FaceIdLock.State.ASK_FACE -> "Use ${Unlock.phrase} para abrir o app. O PIN continua valendo como reserva."
+                    pinPad && lock.retryFace -> "Digite seu PIN para ativar ${Unlock.short}"
                     pinPad -> "Digite seu PIN"
                     face -> "Entre com ${Unlock.short}"
                     else -> "Não há mais como abrir os dados deste aparelho."
@@ -354,6 +370,11 @@ fun FaceIdScreen(onWipe: () -> Unit) {
                 if (lock.hasFace && lock.hasPin) {
                     TextButton(onClick = { choosePin = !choosePin }) {
                         Text(if (choosePin) "Usar ${Unlock.short}" else "Usar o PIN", color = Brand.on)
+                    }
+                }
+                if (pinPad && lock.canRetryFace) {
+                    TextButton(onClick = { lock.toggleRetryFace() }) {
+                        Text(if (lock.retryFace) "Entrar só com o PIN" else Unlock.activate, color = Brand.on)
                     }
                 }
                 if (lock.message != null || (!pinPad && !face)) {
