@@ -109,8 +109,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update {
                     it.copy(
                         syncing = false, syncStep = null,
-                        error = "Credenciais OK, mas não consegui buscar suas conexões automaticamente " +
-                            "(a Pluggy deixa essa busca desligada até o suporte liberar). Adicione os Item IDs por enquanto.",
+                        error = "Credenciais OK, mas falta o banco. Copie o itemId em Acesso à API, no Passport, e cole em Seus bancos.",
                     )
                 }
                 return@launch
@@ -127,24 +126,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val byId = current.associateBy { it.id }.toMutableMap()
         found.forEach { f -> if (f.id !in byId) byId[f.id] = f }
         return byId.values.toList()
-    }
-
-    fun discoverItems() {
-        viewModelScope.launch {
-            val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
-            val found = SyncService.discoverItems(creds)
-            if (found == null) {
-                _ui.update { it.copy(error = "A busca automática ainda não está liberada na sua conta Pluggy.") }
-                return@launch
-            }
-            val merged = mergeItems(_ui.value.local.items, found)
-            if (merged.size == _ui.value.local.items.size) {
-                _ui.update { it.copy(error = "Nenhuma conexão nova encontrada.") }
-                return@launch
-            }
-            mutate { it.copy(items = merged) }
-            refresh(force = true)
-        }
     }
 
     fun updateItems(drafts: List<ItemDraft>) {

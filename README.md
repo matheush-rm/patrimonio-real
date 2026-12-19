@@ -1,6 +1,6 @@
 # Waddles
 
-App Android (Kotlin + Jetpack Compose, visual com cor escolhida em Ajustes: oito opções, laranja Inter por padrão; ícone roxo Nubank) que lê Nubank e Inter pela **Pluggy (Meu Pluggy, gratuito)** e responde:
+App Android (Kotlin + Jetpack Compose, visual com cor escolhida em Ajustes: oito opções, laranja Inter por padrão; ícone roxo Nubank) que lê Nubank e Inter pela **Pluggy (Passport, antigo Meu Pluggy, gratuito)** e responde:
 
 - **Quanto dinheiro eu tenho de verdade** — reserva (contas + caixinhas + porquinho) menos tudo que está comprometido no cartão.
 - **Quanto a reserva rende no mês** — previsto e acumulado até hoje, usando a taxa de cada aplicação e o **CDI do dia** (Banco Central).
@@ -44,19 +44,20 @@ Cada push na `main` compila, testa, assina e publica uma nova release (`v1.0.N`)
 
 ## Configurar a Pluggy (uma vez)
 
-1. Crie conta em [dashboard.pluggy.ai](https://dashboard.pluggy.ai) → crie uma **Application** → copie **Client ID** e **Client Secret**. (A conta começa com um trial.)
-2. Na aplicação, habilite o conector **MeuPluggy**.
-3. Em [meu.pluggy.ai](https://meu.pluggy.ai) conecte **Nubank** e **Inter** via Open Finance.
-4. No dashboard: aplicação → **Ir para Demo** → conecte sua conta Meu Pluggy (uma vez por banco) → menu ⋮ → **Copiar Item ID**.
-5. No app, cole Client ID, Client Secret e os Item IDs (um por linha, ex.: `Nubank | 1234…`).
+1. Em [passport.pluggy.ai](https://passport.pluggy.ai) (antigo Meu Pluggy), conecte **Nubank** e **Inter** via Open Finance.
+2. Abra [Acesso à API](https://passport.pluggy.ai/acesso-api), escolha os bancos e crie o acesso. Copie **Client ID** e **Client Secret** (o Secret só aparece uma vez).
+3. Na mesma página, em **Conexões na API**, copie o `itemId` de cada banco.
+4. No app, cole as credenciais e os Item IDs.
 
-> ⚠️ As conexões do Meu Pluggy precisam ser feitas **durante o trial**. Depois dele elas continuam funcionando, mas não dá para adicionar novos bancos.
+Não precisa criar aplicação no dashboard da Pluggy. É gratuito para ler os próprios dados.
+
+> Quem já usa uma aplicação do dashboard pode continuar com ela. Para trocar pelo Passport, troque as credenciais **e** os Item IDs: eles são próprios de cada aplicação.
 
 ## Sobre "dados mais recentes"
 
 - Ao abrir o app, ele busca tudo na Pluggy e, se o dado do banco tiver mais de 2 h, pede atualização.
 - **Puxar para baixo** sempre pede dados novos aos bancos e espera a resposta (até ~1 min).
-- O Meu Pluggy atualiza as conexões diariamente; se o banco não aceitar atualização sob demanda, o app usa o último dado disponível e mostra há quanto tempo cada banco foi atualizado no topo.
+- O Passport atualiza as conexões diariamente; se o banco não aceitar atualização sob demanda, o app usa o último dado disponível e mostra há quanto tempo cada banco foi atualizado no topo.
 
 ## Como os números são calculados
 

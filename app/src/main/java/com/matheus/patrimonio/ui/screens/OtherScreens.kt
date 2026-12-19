@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,6 +107,7 @@ import com.matheus.patrimonio.ui.components.ScribbleProgress
 import com.matheus.patrimonio.ui.components.SectionCard
 import com.matheus.patrimonio.ui.components.TextEntryField
 import com.matheus.patrimonio.ui.components.draftsFrom
+import com.matheus.patrimonio.ui.components.draftsToItems
 import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.Positive
@@ -118,6 +120,21 @@ private fun parseMoney(s: String): Double? =
     }.toDoubleOrNull()
 
 private val FieldShape = RoundedCornerShape(20.dp)
+
+/** Página do Pluggy Passport (antigo Meu Pluggy) onde ficam as credenciais e os Item IDs. */
+private const val PASSPORT_API_URL = "https://passport.pluggy.ai/acesso-api"
+
+/** Abre o Passport no navegador. */
+@Composable
+private fun PassportButton(modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    OutlinedButton(
+        // Sem navegador no aparelho o openUri lança exceção; não vale derrubar o app por isso.
+        onClick = { runCatching { uriHandler.openUri(PASSPORT_API_URL) } },
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) { Text("Abrir Passport") }
+}
 
 @Composable
 private fun ErrorBanner(ui: UiState, vm: AppViewModel) {
@@ -162,7 +179,7 @@ private fun FloatingAction(label: String, modifier: Modifier = Modifier, onClick
 
 @Composable
 fun SetupScreen(ui: UiState, vm: AppViewModel) {
-    // Três passos curtos: Pluggy, bancos (opcional) e salário (opcional)
+    // Três passos curtos: credenciais do Passport, bancos e salário (opcional)
     var step by rememberSaveable { mutableIntStateOf(0) }
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
@@ -186,11 +203,13 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
         when (step) {
             0 -> SectionCard(titles[0], Icons.Filled.Lock) {
                 Steps(
-                    "Entre em dashboard.pluggy.ai e crie uma aplicação.",
-                    "Copie o Client ID e o Client Secret dela.",
-                    "Cole os dois aqui.",
+                    "Entre em passport.pluggy.ai e conecte seus bancos.",
+                    "Em Acesso à API, escolha os bancos e crie o acesso.",
+                    "Cole aqui o Client ID e o Client Secret. O Secret só aparece uma vez.",
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
+                PassportButton(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
                 TextEntryField(clientId, { clientId = it }, label = "Client ID", shape = FieldShape, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 TextEntryField(
@@ -205,16 +224,20 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
             }
             1 -> SectionCard(
                 titles[1], Icons.Filled.AccountBalance,
-                info = "Onde achar o Item ID: dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID.",
+                info = "Cada banco tem um Item ID próprio. Se um banco não aparecer no Acesso à API, conecte-o no Passport e marque-o para compartilhar.",
             ) {
-                Text(
-                    "Opcional. Se deixar vazio, eu procuro suas conexões sozinho.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Steps(
+                    "No Passport, volte em Acesso à API → Conexões na API.",
+                    "Copie o itemId de cada banco e cole aqui.",
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
+                PassportButton(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
                 ItemsEditor(drafts, { drafts = it })
                 Spacer(Modifier.height(12.dp))
-                StepButton("Continuar") { step = 2 }
+                // O acesso pessoal do Passport não lista as conexões pela API: precisa de ao menos um ID.
+                val banksOk = draftsToItems(drafts).getOrNull().orEmpty().isNotEmpty()
+                StepButton("Continuar", enabled = banksOk) { step = 2 }
             }
             else -> SectionCard(titles[2], Icons.Filled.Work) {
                 Text(
@@ -429,7 +452,7 @@ private fun ConnectionsCard(ui: UiState, vm: AppViewModel, index: Int) {
     val infos = ui.local.lastSync?.items.orEmpty()
     SectionCard(
         "Bancos conectados", Icons.Filled.Link, index = index,
-        info = "Conexões do Meu Pluggy. Puxe a tela das abas para baixo para pedir dados novos aos bancos.",
+        info = "Conexões do Pluggy Passport. Para adicionar um banco, copie o itemId dele em Acesso à API. Puxe a tela das abas para baixo para pedir dados novos aos bancos.",
     ) {
         if (infos.isEmpty()) {
             Text("Nenhum dado ainda.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -466,7 +489,7 @@ private fun ConnectionsCard(ui: UiState, vm: AppViewModel, index: Int) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { vm.updateItems(drafts) }, shape = RoundedCornerShape(50)) { Text("Salvar") }
-                    OutlinedButton(onClick = { vm.discoverItems() }, shape = RoundedCornerShape(50)) { Text("Buscar sozinho") }
+                    PassportButton()
                 }
             }
         }
@@ -623,7 +646,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         }
         SectionCard(
             "Credenciais da Pluggy", Icons.Filled.Lock, index = 2,
-            info = "Só preencha para trocar. As atuais continuam cifradas no aparelho e nunca aparecem aqui.",
+            info = "Só preencha para trocar. Os Item IDs mudam junto com as credenciais: atualize-os em Bancos conectados. As atuais continuam cifradas no aparelho e nunca aparecem aqui.",
         ) {
             TextEntryField(clientId, { clientId = it }, label = "Novo Client ID", shape = FieldShape, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))

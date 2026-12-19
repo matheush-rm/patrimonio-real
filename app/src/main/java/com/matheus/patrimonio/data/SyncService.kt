@@ -99,7 +99,7 @@ object SyncService {
 
     suspend fun testCredentials(c: Credentials) = PluggyClient(c).auth()
 
-    /** Busca automaticamente as conexões da aplicação. null = a Pluggy não liberou essa busca. */
+    /** Busca automaticamente as conexões da aplicação. null = a Pluggy não liberou essa busca; vazio = acesso pessoal do Passport, que não lista conexões. */
     suspend fun discoverItems(c: Credentials): List<ItemRef>? =
         runCatching { PluggyClient(c).listItems() }.getOrNull()
             ?.map { ItemRef(it.id.lowercase(), it.connector?.name.orEmpty()) }
@@ -165,7 +165,7 @@ object SyncService {
             progress("Lendo $institution…")
             itemInfos += ItemInfo(ref.id, institution, item.status, item.lastUpdatedAt)
             if (item.status == "LOGIN_ERROR" || item.status == "OUTDATED" || item.status == "WAITING_USER_INPUT") {
-                warnings += "$institution: conexão precisa de atenção no Meu Pluggy (${item.status})."
+                warnings += "$institution: conexão precisa de atenção no Pluggy Passport (${item.status})."
             }
 
             if (ownerName == null) {
