@@ -7,7 +7,12 @@ import kotlin.math.abs
 /** Gasto de uma categoria: mês atual e média dos meses completos anteriores. */
 data class CategorySpend(val name: String, val thisMonth: Double, val avgMonthly: Double)
 
-data class Recurring(val name: String, val avgAmount: Double, val months: Int)
+/**
+ * Assinatura ou conta que se repete no cartão.
+ * @param monthly mediana do total por mês (uma cobrança fora do padrão não distorce).
+ * @param active false quando a última cobrança já passou de um ciclo mensal (provável cancelamento).
+ */
+data class Recurring(val name: String, val monthly: Double, val months: Int, val lastCharge: LocalDate, val active: Boolean)
 
 data class BigPurchase(val date: LocalDate, val name: String, val amount: Double, val category: String)
 
@@ -67,16 +72,7 @@ object InsightsCalc {
         val biggest = thisMonthCard.filter { it.first.amount > 0 }.sortedByDescending { it.first.amount }.take(5)
             .map { BigPurchase(it.second, merchant(it.first.description), it.first.amount, categoryPt(it.first.category)) }
 
-        // Recorrentes: mesmo estabelecimento em 3+ meses com valor parecido (assinaturas, mensalidades)
-        val recurring = card.filter { it.first.amount > 0 }.groupBy { CashFlow.paymentKey(it.first.description) }
-            .mapNotNull { (key, l) ->
-                if (key.isBlank()) return@mapNotNull null
-                val byM = l.groupBy { YearMonth.from(it.second) }.mapValues { (_, m) -> m.sumOf { it.first.amount } }
-                if (byM.size < 3) return@mapNotNull null
-                val vals = byM.values
-                if (vals.max() > vals.min() * 1.3) return@mapNotNull null
-                Recurring(merchant(l.first().first.description), vals.average(), byM.size)
-            }.sortedByDescending { it.avgAmount }.take(12)
+        val recurring = recurring(card, today)
 
         val dom = today.dayOfMonth
         val spentNow = thisMonthCard.sumOf { it.first.amount } + expenses.filter { YearMonth.from(it.date) == month }.sumOf { abs(it.flow.amount) }
@@ -109,6 +105,55 @@ object InsightsCalc {
             pastMonths = n,
         )
     }
+
+    /** Serviços conhecidos: o banco muda o texto a cada cobrança ("Dm *spotify", "Spotify P4a7a"), então agrupo pelo nome. */
+    private val knownServices = listOf(
+        "anthropic|\\bclaude\\b" to "Claude",
+        "openai|chatgpt" to "ChatGPT / Codex",
+        "spotify" to "Spotify",
+        "youtube" to "YouTube Premium",
+        "google one" to "Google One",
+        "netflix" to "Netflix",
+        "disney ?(plus|\\+)" to "Disney+",
+        "\\bhbo|max\\.com" to "HBO Max",
+        "prime video|amazon ?prime" to "Amazon Prime",
+        "apple\\.com|icloud" to "Apple",
+        "globoplay" to "Globoplay",
+        "deezer" to "Deezer",
+        "github" to "GitHub",
+        "claro pgto" to "Claro",
+    ).map { (pattern, name) -> Regex(pattern) to name }
+
+    private fun knownService(description: String): String? {
+        val d = description.lowercase()
+        return knownServices.firstOrNull { it.first.containsMatchIn(d) }?.second
+    }
+
+    /**
+     * Assinaturas e contas mensais no cartão. Parcelas e IOF ficam de fora: repetem, mas não são assinatura.
+     * - Serviço conhecido: basta uma cobrança, com qualquer variação de valor (dólar, troca de plano).
+     * - Categoria de assinatura: 2+ meses. Outros lugares: 3+ meses com valor parecido.
+     */
+    private fun recurring(card: List<Pair<Tx, LocalDate>>, today: LocalDate): List<Recurring> =
+        card.filter { (t, _) ->
+            t.amount > 0 && t.installmentNumber == null && Ledger.installment(t.description) == null &&
+                !Regex("\\biof\\b").containsMatchIn(t.description.lowercase())
+        }.groupBy { (t, _) -> knownService(t.description) ?: CashFlow.paymentKey(t.description) }
+            .mapNotNull { (key, l) ->
+                if (key.isBlank()) return@mapNotNull null
+                val latest = l.maxByOrNull { it.second } ?: return@mapNotNull null
+                val known = knownService(latest.first.description)
+                val active = !latest.second.isBefore(today.minusDays(45))
+                val totals = l.groupBy { YearMonth.from(it.second) }.map { (_, m) -> m.sumOf { it.first.amount } }.sorted()
+                if (known == null) {
+                    val subscription = Ledger.cardCategory(latest.first) == Category.SUBSCRIPTIONS
+                    val similar = totals.last() <= totals.first() * (if (subscription) 1.6 else 1.3)
+                    if (!active || !similar || totals.size < (if (subscription) 2 else 3)) return@mapNotNull null
+                }
+                val mid = totals.size / 2
+                val median = if (totals.size % 2 == 1) totals[mid] else (totals[mid - 1] + totals[mid]) / 2
+                Recurring(known ?: merchant(latest.first.description), median, totals.size, latest.second, active)
+            }.sortedWith(compareByDescending<Recurring> { it.active }.thenByDescending { it.monthly }).take(12)
 
     /** Nome do estabelecimento sem número de parcela, cidade e lixo de maquininha. */
     fun merchant(description: String): String =

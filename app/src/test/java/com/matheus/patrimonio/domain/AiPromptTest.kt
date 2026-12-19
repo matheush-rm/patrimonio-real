@@ -72,7 +72,7 @@ class InsightsTest {
     }
 
     @Test fun findsRecurringAndCleansNames() {
-        assertTrue(i.recurring.any { it.name == "Netflix.com" && it.months == 4 })
+        assertTrue(i.recurring.any { it.name == "Netflix" && it.months == 4 })
         assertTrue(i.biggestPurchases.first().name == "Loja X")
         assertTrue(i.topMerchants.any { it.first == "Restaurante Bom" })
     }
@@ -98,5 +98,54 @@ class InsightsTest {
         val t = AiPrompt.build(d, "x")
         assertTrue(t.contains("planejador financeiro"))
         assertFalse(t.contains("Para onde vai"))
+    }
+}
+
+class RecurringTest {
+    private val today = LocalDate.of(2026, 12, 19)
+    private val list = InsightsCalc.compute(
+        SyncData(
+            fetchedAt = "2026-12-19T12:00:00Z",
+            windowStart = "2026-06-01",
+            cardTxs = listOf(
+                Tx("2026-06-13", 21.52, "Anthropic* Claude Sub", category = "Digital services"),
+                Tx("2026-11-11", 15.22, "Anthropic* Claude Sub", category = "Digital services"),
+                Tx("2026-12-11", 19.25, "Anthropic* Claude Sub", category = "Digital services"),
+                Tx("2026-08-06", 19.50, "Openai *chatgpt Subscr", category = "Digital services"),
+                Tx("2026-09-06", 19.51, "Openai *chatgpt Subscr", category = "Digital services"),
+                Tx("2026-09-14", 88.52, "Openai *chatgpt Subscr", category = "Digital services"),
+                Tx("2026-10-17", 19.66, "Openai *chatgpt Subscr", category = "Digital services"),
+                Tx("2026-09-10", 12.90, "Ebn*spotify", category = "Music streaming"),
+                Tx("2026-10-10", 12.90, "Spotify P47d9", category = "Music streaming"),
+                Tx("2026-11-10", 12.90, "Spotify P490c", category = "Music streaming"),
+                Tx("2026-12-12", 12.90, "Spotify P4a7a", category = "Music streaming"),
+                Tx("2026-10-17", 40.0, "Encontros Gastronomico Contagem Bra", category = "Gaming"),
+            ) + (9..12).flatMap { m ->
+                val mm = m.toString().padStart(2, '0')
+                listOf(
+                    Tx("2026-$mm-02", 35.90, "Claro Pgto Fatu Mensal", category = "Telecommunications"),
+                    Tx("2026-$mm-03", 56.91, "Amazon Br", category = "Bookstore", installmentNumber = m - 2, totalInstallments = 10),
+                    Tx("2026-$mm-04", 120.0, "Aalin Parcela ${m - 8}/6", category = "Wellness"),
+                    Tx("2026-$mm-05", 3.66, "IOF de compra internacional"),
+                    Tx("2026-$mm-06", 80.0, "Escola de Ingles", category = "Education"),
+                )
+            },
+        ),
+        today,
+    ).recurring
+    private fun find(name: String) = list.first { it.name == name }
+
+    @Test fun keepsOnlySubscriptionsAndMonthlyBills() {
+        assertTrue(list.map { it.name }.toSet() == setOf("Claude", "ChatGPT / Codex", "Spotify", "Claro", "Escola De Ingles"))
+    }
+
+    @Test fun toleratesPriceChangesAndVaryingDescriptions() {
+        assertTrue(find("Claude").let { it.months == 3 && it.monthly == 19.25 && it.active })
+        assertTrue(find("Spotify").months == 4)
+    }
+
+    @Test fun flagsSubscriptionWithoutRecentCharge() {
+        assertTrue(find("ChatGPT / Codex").let { !it.active && it.monthly == 19.66 && it.lastCharge == LocalDate.of(2026, 10, 17) })
+        assertTrue(list.last().name == "ChatGPT / Codex")
     }
 }

@@ -38,7 +38,7 @@ object SyncService {
      * Pagamento de fatura nunca é gasto (as compras já foram contadas uma a uma).
      */
     fun cardExpense(t: PTransaction, sourceId: String): Tx? {
-        val raw = t.amount ?: return null
+        val raw = t.accountAmount ?: return null
         val date = toLocalDate(t.date) ?: return null
         val desc = t.description.orEmpty()
         val d = desc.lowercase()
@@ -59,7 +59,7 @@ object SyncService {
     }
 
     private fun bankFlow(t: PTransaction, sourceId: String): Flow? {
-        val raw = t.amount ?: return null
+        val raw = t.accountAmount ?: return null
         val amount = abs(raw)
         val date = toLocalDate(t.date) ?: return null
         val sign = when (t.type) {

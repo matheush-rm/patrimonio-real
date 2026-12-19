@@ -19,6 +19,11 @@ class CardExpenseTest {
         assertNull(SyncService.cardExpense(tx(-2_200.0, "Qualquer", op = "PAGAMENTO_FATURA"), "c"))
     }
 
+    @Test fun foreignPurchaseUsesAccountCurrency() {
+        val usd = tx(19.25, "Anthropic* Claude Sub").copy(amountInAccountCurrency = 104.5)
+        assertEquals(104.5, SyncService.cardExpense(usd, "c")!!.amount, 1e-9)
+    }
+
     @Test fun refundIsNegative() {
         assertEquals(-50.0, SyncService.cardExpense(tx(-50.0, "Estorno loja", op = "ESTORNO"), "c")!!.amount, 1e-9)
     }

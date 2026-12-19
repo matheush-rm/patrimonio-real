@@ -865,9 +865,11 @@ private fun BiggestCard(s: MonthSummary, hide: Boolean, index: Int, onOpen: (Ent
 private fun RecurringCard(list: List<com.matheus.patrimonio.domain.Recurring>, hide: Boolean, index: Int) {
     SectionCard(
         "Assinaturas e recorrentes", Icons.Filled.Repeat, index = index,
-        info = "Compras no cartão no mesmo lugar em 3 meses ou mais, com valor parecido: assinaturas, mensalidades, planos.",
+        info = "Assinaturas conhecidas (Claude, ChatGPT, Spotify…) e cobranças que se repetem no cartão com valor parecido.\n" +
+            "• Compras parceladas e IOF não entram.\n" +
+            "• Sem cobrança há mais de 45 dias, a assinatura aparece mas não soma no total.",
     ) {
-        Pill("~${Fmt.money(list.sumOf { it.avgAmount }, hide)} por mês", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = "🔁")
+        Pill("~${Fmt.money(list.filter { it.active }.sumOf { it.monthly }, hide)} por mês", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = "🔁")
         Spacer(Modifier.height(8.dp))
         list.forEach { r ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -875,9 +877,10 @@ private fun RecurringCard(list: List<com.matheus.patrimonio.domain.Recurring>, h
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("em ${r.months} meses", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val months = if (r.months == 1) "em 1 mês" else "em ${r.months} meses"
+                    Text(if (r.active) months else "$months · última em ${Fmt.shortDate(r.lastCharge.toString())}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(Fmt.money(r.avgAmount, hide), style = MaterialTheme.typography.labelLarge)
+                Text(Fmt.money(r.monthly, hide), style = MaterialTheme.typography.labelLarge)
             }
         }
     }

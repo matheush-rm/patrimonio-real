@@ -50,7 +50,10 @@ class PluggyException(val code: Int, message: String) : Exception(message)
 @Serializable data class PTransaction(
     val id: String,
     val description: String? = null,
+    /** Na moeda da compra: numa assinatura em dólar vem em dólar. Use [accountAmount]. */
     val amount: Double? = null,
+    /** Valor em reais; só vem quando a compra foi em outra moeda. */
+    val amountInAccountCurrency: Double? = null,
     val date: String? = null,
     val type: String? = null,
     val category: String? = null,
@@ -58,7 +61,10 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val operationType: String? = null,
     val status: String? = null,
     val creditCardMetadata: PCreditCardMetadata? = null,
-)
+) {
+    /** Valor na moeda da conta. */
+    val accountAmount: Double? get() = amountInAccountCurrency?.takeIf { it != 0.0 } ?: amount
+}
 @Serializable data class PInvestment(
     val id: String,
     val name: String? = null,
