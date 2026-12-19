@@ -125,4 +125,5 @@ Item IDs são digitados no próprio site e ficam no seu navegador. O código, co
 - `gradle :app:testDebugUnitTest` roda os testes dos cálculos.
 - `gradle :web:core:wasmJsNodeTest` roda os mesmos testes na versão web; `gradle :web:wasmJsBrowserDistribution` gera o site.
 - Push em qualquer branch fora da `main` roda a checagem (testes + build debug + versão web) sem publicar release.
+- Para publicar APK e versão web de uma vez: Actions → **Publicar tudo (APK + versão web)** → Run workflow, na `main`.
 - Build local de debug: abra no Android Studio. Release assinada só acontece no CI.
