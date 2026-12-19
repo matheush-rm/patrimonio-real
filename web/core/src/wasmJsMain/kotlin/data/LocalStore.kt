@@ -4,30 +4,51 @@ import android.content.Context
 import com.matheus.patrimonio.domain.AppJson
 import com.matheus.patrimonio.domain.Credentials
 import com.matheus.patrimonio.domain.LocalState
-import kotlinx.browser.localStorage
+import kotlinx.coroutines.await
+import kotlin.js.Promise
+
+@JsFun("(name) => WaddlesVault.get(name)")
+private external fun vaultGet(name: String): Promise<JsString?>
+
+@JsFun("(name, text) => WaddlesVault.set(name, text)")
+private external fun vaultSet(name: String, text: String): Promise<JsAny?>
+
+@JsFun("() => WaddlesVault.wipe()")
+private external fun vaultWipe()
 
 /**
- * Versão web do armazenamento: fica só neste navegador (localStorage do site).
- * Não existe Keystore no navegador, então o conteúdo não é cifrado por hardware como no Android.
- * Nada disso vai para o repositório nem para o site publicado; "Apagar tudo" limpa as duas chaves.
+ * Versão web do armazenamento: fica só neste navegador, cifrado com AES-256-GCM pelo cofre
+ * (web/src/wasmJsMain/resources/vault.js). Só funciona com o cofre aberto por Face ID ou PIN.
  */
 class LocalStore(@Suppress("UNUSED_PARAMETER") context: Context) {
-    private val credsKey = "patrimonio.credenciais"
-    private val stateKey = "patrimonio.estado"
+    private val credsKey = "credenciais"
+    private val stateKey = "estado"
 
-    fun loadCredentials(): Credentials? =
-        localStorage.getItem(credsKey)?.let { runCatching { AppJson.decodeFromString(Credentials.serializer(), it) }.getOrNull() }
+    private suspend fun read(name: String): String? = vaultGet(name).await<JsString?>()?.toString()
 
-    fun saveCredentials(c: Credentials) = localStorage.setItem(credsKey, AppJson.encodeToString(Credentials.serializer(), c))
+    private suspend fun write(name: String, text: String) {
+        vaultSet(name, text).await<JsAny?>()
+    }
 
-    fun loadState(): LocalState =
-        localStorage.getItem(stateKey)?.let { runCatching { AppJson.decodeFromString(LocalState.serializer(), it) }.getOrNull() }
+    suspend fun loadCredentials(): Credentials? =
+        runCatching { read(credsKey)?.let { AppJson.decodeFromString(Credentials.serializer(), it) } }.getOrNull()
+
+    suspend fun saveCredentials(c: Credentials) = write(credsKey, AppJson.encodeToString(Credentials.serializer(), c))
+
+    suspend fun loadState(): LocalState =
+        runCatching { read(stateKey)?.let { AppJson.decodeFromString(LocalState.serializer(), it) } }.getOrNull()
             ?: LocalState()
 
-    fun saveState(s: LocalState) = localStorage.setItem(stateKey, AppJson.encodeToString(LocalState.serializer(), s))
+    suspend fun saveState(s: LocalState) = write(stateKey, AppJson.encodeToString(LocalState.serializer(), s))
 
+    /** Apaga também o cofre (PIN e Face ID). */
     fun wipe() {
-        localStorage.removeItem(credsKey)
-        localStorage.removeItem(stateKey)
+        vaultWipe()
+        onWipe()
+    }
+
+    companion object {
+        /** Avisa a tela de bloqueio que o cofre não existe mais. */
+        var onWipe: () -> Unit = {}
     }
 }

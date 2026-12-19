@@ -79,7 +79,7 @@ Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cad
 ## Versão web (iPhone)
 
 Além do APK (que continua sendo o app principal), há uma versão web para abrir no Safari do iPhone:
-**https://matheush-rm.github.io/patrimonio-real/** (depois de ligar o GitHub Pages, abaixo).
+**https://waddles.matheushrm.dev** (depois de publicar na Cloudflare, abaixo).
 
 - **Mesmo código**: a pasta `web/` compila para WebAssembly os mesmos arquivos de contas
   (`domain/`, `data/SyncService.kt`, `data/PluggyModels.kt`) e de telas (`ui/`) do app Android, direto de `app/src/main/java`.
@@ -87,30 +87,37 @@ Além do APK (que continua sendo o app principal), há uma versão web para abri
   `java.time`, formatação de moeda, `Context`/preferências, compartilhar (vira a folha de compartilhar do iPhone)
   e o cliente da Pluggy (usa o `fetch` do navegador).
 - **Testes**: os mesmos testes de cálculo do Android rodam na versão web (`gradle :web:core:wasmJsNodeTest`).
-- **Sem servidor**: o navegador fala direto com a Pluggy e com o Banco Central.
+- **Quase sem servidor**: o navegador fala direto com a Pluggy e com o Banco Central. O único servidor (`web/worker`) guarda metade da chave do PIN.
 - **Pede iOS 18.2 ou mais novo** (Safari com WebAssembly GC). Dá para usar como app: Compartilhar → **Adicionar à Tela de Início**.
 
 ### Diferenças para o Android
 
-- **Entrar com Face ID** (no iPhone; Touch ID no Mac, Windows Hello no PC, a trava do celular no Android): depois de conectar, o app pede para ativar (uma passkey do próprio aparelho, que não vai para servidor nenhum) e passa a pedir ao abrir e ao voltar depois de 1 minuto. Se o aparelho não tiver nenhum desses desbloqueios, o app abre direto. A passkey só confirma que é você; os dados continuam no navegador como abaixo.
-- **Credenciais e dados ficam só neste navegador** (localStorage do site), **sem a cifragem do Android Keystore**.
-  O site `matheush-rm.github.io` é o mesmo para todos os seus repositórios com GitHub Pages, então qualquer outro
-  site seu publicado ali conseguiria ler esses dados. "Apagar tudo" em Ajustes limpa.
-  O Safari pode apagar dados de sites não usados por 7 dias; adicionado à Tela de Início isso não acontece.
+- **Entrar com PIN ou Face ID**: ao abrir pela primeira vez, o app pede um PIN de 4 dígitos (obrigatório) e oferece o Face ID
+  (Touch ID no Mac, Windows Hello no PC, a trava do celular no Android). Pede de novo ao abrir e ao voltar depois de 1 minuto.
+- **Credenciais e dados cifrados** com AES-256-GCM neste navegador (`web/src/wasmJsMain/resources/vault.js`). A chave nunca é gravada aberta:
+  - **Face ID**: abre a chave com um segredo da passkey (extensão PRF do WebAuthn). Navegador sem PRF usa só o PIN.
+  - **PIN**: abre a chave com o PIN + um segredo do aparelho + metade guardada no Worker. Depois de 5 erros seguidos
+    o Worker apaga a metade dele e o PIN deixa de valer. Precisa de internet. O Worker nunca recebe o PIN nem os dados.
+- **Sem recuperação**: perdeu o Face ID e o PIN, só apagando tudo e configurando de novo.
+- A cifra protege os dados guardados. Com o app aberto, um código malicioso dentro da página ainda conseguiria lê-los;
+  por isso o endereço é só deste app.
+- O Safari pode apagar dados de sites não usados por 7 dias; adicionado à Tela de Início isso não acontece.
 - Emojis e símbolos vêm de recortes pequenos das fontes Noto em `web/src/wasmJsMain/resources/fonts` (ver o LEIA-ME de lá).
 
 ### Publicar
 
-1. No GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions** (uma vez).
-2. Cada push na `main` roda o workflow **Versão web (GitHub Pages)**, que testa, compila e publica. Sem o Pages ligado,
-   ele compila e só avisa.
+1. O domínio `matheushrm.dev` precisa estar na mesma conta da Cloudflare. O endereço e o certificado são criados no primeiro deploy.
+2. No computador: `gradle :web:wasmJsBrowserDistribution` e depois `cd web/worker && wrangler deploy`.
+3. Ou pelo GitHub: com os Secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, cada push na `main` roda o workflow
+   **Versão web (Cloudflare)**, que testa, compila e publica. Sem eles, compila e só avisa.
 
 O site é público (qualquer um com o link abre a página), mas não leva nenhum dado seu: Client ID, Client Secret e
 Item IDs são digitados no próprio site e ficam no seu navegador. O código, como o resto do repositório, é público.
 
 ### Rodar no computador
 
-`gradle :web:wasmJsBrowserDevelopmentRun` abre a versão web no navegador.
+`gradle :web:wasmJsBrowserDistribution` e depois `cd web/worker && wrangler dev` abre a versão web com a API do PIN.
+`node --test web/worker/test/vault.test.mjs` testa a cifragem e o PIN contra o Worker local.
 
 ## Desenvolvimento
 

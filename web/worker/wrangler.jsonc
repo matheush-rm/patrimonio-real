@@ -1,0 +1,16 @@
+{
+  // Publica o site e a API do PIN juntos, em waddles.matheushrm.dev.
+  "name": "waddles",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-06",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "waddles.matheushrm.dev", "custom_domain": true }],
+  "assets": {
+    "directory": "../build/dist/wasmJs/productionExecutable",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "PIN", "class_name": "PinGuard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PinGuard"] }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "2277", "simple": { "limit": 30, "period": 60 } }]
+}
