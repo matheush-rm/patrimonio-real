@@ -1,0 +1,24 @@
+name: Publicar tudo (APK + versão web)
+
+# Só roda manualmente: Actions → este workflow → Run workflow.
+# Dispara os dois workflows de publicação, na mesma branch; cada um roda e mostra o resultado por conta própria.
+# Dispara em vez de usar "workflow_call" porque lá o github.run_number seria o deste workflow,
+# e a versão do APK (v1.0.N) voltaria para 1.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [release.yml, web.yml]
+    steps:
+      - name: Disparar ${{ matrix.workflow }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run "${{ matrix.workflow }}" --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

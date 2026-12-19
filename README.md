@@ -40,7 +40,7 @@ Pagamento de fatura e transferências entre suas contas/caixinhas não contam co
 1. Vá em **Releases** deste repositório e baixe o `.apk` mais recente.
 2. Abra no Android e permita "instalar apps desconhecidos" para o app que abriu o arquivo.
 
-Cada push na `main` compila, testa, assina e publica uma nova release (`v1.0.N`). Atualizações instalam por cima mantendo seus dados.
+Rodar o workflow **Build e Release do APK** manualmente (Actions → Run workflow, na `main`) compila, testa, assina e publica uma nova release (`v1.0.N`). Atualizações instalam por cima mantendo seus dados.
 
 ## Configurar a Pluggy (uma vez)
 
@@ -108,8 +108,8 @@ Além do APK (que continua sendo o app principal), há uma versão web para abri
 
 1. O domínio `matheushrm.dev` precisa estar na mesma conta da Cloudflare. O endereço e o certificado são criados no primeiro deploy.
 2. No computador: `gradle :web:wasmJsBrowserDistribution` e depois `cd web/worker && wrangler deploy`.
-3. Ou pelo GitHub: com os Secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, cada push na `main` roda o workflow
-   **Versão web (Cloudflare)**, que testa, compila e publica. Sem eles, compila e só avisa.
+3. Ou pelo GitHub: com os Secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, rode manualmente o workflow
+   **Versão web (Cloudflare)** (Actions → Run workflow, na `main`), que testa, compila e publica. Sem eles, compila e só avisa.
 
 O site é público (qualquer um com o link abre a página), mas não leva nenhum dado seu: Client ID, Client Secret e
 Item IDs são digitados no próprio site e ficam no seu navegador. O código, como o resto do repositório, é público.
@@ -125,4 +125,5 @@ Item IDs são digitados no próprio site e ficam no seu navegador. O código, co
 - `gradle :app:testDebugUnitTest` roda os testes dos cálculos.
 - `gradle :web:core:wasmJsNodeTest` roda os mesmos testes na versão web; `gradle :web:wasmJsBrowserDistribution` gera o site.
 - Push em qualquer branch fora da `main` roda a checagem (testes + build debug + versão web) sem publicar release.
+- Para publicar APK e versão web de uma vez: Actions → **Publicar tudo (APK + versão web)** → Run workflow, na `main`.
 - Build local de debug: abra no Android Studio. Release assinada só acontece no CI.

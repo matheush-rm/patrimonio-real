@@ -1,12 +1,11 @@
 name: Versão web (Cloudflare)
 
-# Publica a versão web e a API do PIN em waddles.matheushrm.dev a cada push na main.
+# Publica a versão web e a API do PIN em waddles.matheushrm.dev.
+# Só roda manualmente: Actions → este workflow → Run workflow.
 # Não mexe no APK: a release do Android continua no outro workflow.
 # Só publica se os GitHub Secrets CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID existirem;
 # sem eles, compila, testa e avisa, sem falhar.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -2,7 +2,7 @@ name: Checagem (testes + build debug + versão web)
 
 # Roda a cada push em branch fora da main para conferir que compila antes de ir para a main.
 # O PR mostra o resultado desse push; não tem "pull_request" aqui porque rodaria tudo duas vezes.
-# Não assina nem publica nada: a release continua só no push da main.
+# Não assina nem publica nada: a release é manual, no outro workflow.
 on:
   push:
     branches-ignore: [main]
