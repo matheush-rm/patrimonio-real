@@ -28,6 +28,8 @@ import com.matheus.patrimonio.ui.screens.SetupScreen
 import com.matheus.patrimonio.ui.screens.SourcesScreen
 import com.matheus.patrimonio.ui.theme.AppTheme
 import com.matheus.patrimonio.ui.theme.AppearancePrefs
+import com.matheus.patrimonio.web.FaceIdLock
+import com.matheus.patrimonio.web.FaceIdScreen
 import kotlinx.browser.document
 import org.w3c.dom.events.Event
 
@@ -39,6 +41,7 @@ import org.w3c.dom.events.Event
 fun main() {
     AppearancePrefs.load(WebContext)
     com.matheus.patrimonio.web.SafeArea.start()
+    FaceIdLock.start()
     ComposeViewport(document.body!!) {
         WithFallbackFonts {
             LaunchedEffect(Unit) { hideSplash() }
@@ -61,14 +64,25 @@ private fun App() {
             // No Android isso roda no ON_RESUME; aqui, ao abrir e ao voltar para a aba.
             LaunchedEffect(ui.loading) { if (!ui.loading) vm.autoRefresh() }
             DisposableEffect(vm) {
-                val onVisible: (Event) -> Unit = { if (pageVisible()) vm.autoRefresh() }
+                val onVisible: (Event) -> Unit = {
+                    if (pageVisible()) {
+                        FaceIdLock.onVisible()
+                        vm.autoRefresh()
+                    } else {
+                        FaceIdLock.onHidden()
+                    }
+                }
                 document.addEventListener("visibilitychange", onVisible)
                 onDispose { document.removeEventListener("visibilitychange", onVisible) }
             }
 
+            val lock = FaceIdLock.state
             when {
-                ui.loading -> LoadingScreen()
+                ui.loading || lock == FaceIdLock.State.CHECKING -> LoadingScreen()
                 !ui.hasCredentials -> SetupScreen(ui, vm)
+                // Depois de conectar: pede para ativar o Face ID; depois disso, pede para entrar
+                lock == FaceIdLock.State.ASK_SETUP -> FaceIdScreen(setup = true, onWipe = vm::wipeAll)
+                lock == FaceIdLock.State.LOCKED -> FaceIdScreen(setup = false, onWipe = vm::wipeAll)
                 else -> AnimatedContent(
                     targetState = if (ui.screen.isTab) Screen.HOME else ui.screen,
                     transitionSpec = {

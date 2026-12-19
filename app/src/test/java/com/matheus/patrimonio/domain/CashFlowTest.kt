@@ -64,4 +64,30 @@ class CashFlowTest {
         assertTrue(v.salaryLate)
         assertEquals(8_000.0, v.salaryPending, 1e-6)
     }
+
+    @Test fun openBill_isTheFloorOfCardSpend() {
+        val st = LocalState()
+        val v = CashFlow.compute(sync(emptyList()), st, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 6, 1), yieldThisMonth = 0.0, yieldToDate = 0.0, connectedCardSpent = 300.0, connectedCardProjected = 900.0, connectedCardAvg = 800.0, cardSpendByMonth = emptyMap(), openBill = 2_500.0)
+        assertEquals(2_500.0, v.cardSpentSoFar, 1e-6)
+        assertEquals(2_500.0, v.projectedCardSpend, 1e-6)
+        assertEquals(2_500.0, v.avgCardSpend!!, 1e-6)
+        val bigger = CashFlow.compute(sync(emptyList()), st, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 6, 1), yieldThisMonth = 0.0, yieldToDate = 0.0, connectedCardSpent = 3_000.0, connectedCardProjected = 4_000.0, connectedCardAvg = null, cardSpendByMonth = emptyMap(), openBill = 2_500.0)
+        assertEquals(3_000.0, bigger.cardSpentSoFar, 1e-6)
+        assertEquals(4_000.0, bigger.projectedCardSpend, 1e-6)
+    }
+
+    @Test fun accountOutflows_matchFinanceStatement() {
+        val flows = listOf(
+            Flow("nu", "2026-12-03", -400.0, "Boleto luz"),
+            Flow("nu", "2026-12-04", -150.0, "Pix para Fulano"),
+            Flow("nu", "2026-12-05", -1_500.0, "Pagamento de fatura"),
+            Flow("nu", "2026-12-06", -3_000.0, "Dinheiro guardado"),
+        )
+        val today = LocalDate.of(2026, 12, 10)
+        val st = LocalState()
+        val v = CashFlow.compute(sync(flows), st, today, LocalDate.of(2026, 6, 1), yieldThisMonth = 0.0, yieldToDate = 0.0, connectedCardSpent = 0.0, connectedCardProjected = 0.0, connectedCardAvg = null, cardSpendByMonth = emptyMap())
+        val finance = Ledger.summary(Ledger.build(sync(flows), st, today), java.time.YearMonth.of(2026, 12))
+        assertEquals(550.0, v.accountSpentThisMonth, 1e-6)
+        assertEquals(finance.accountExpense, v.accountSpentThisMonth, 1e-6)
+    }
 }

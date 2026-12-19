@@ -304,6 +304,7 @@ object FinanceCalculator {
             yieldThisMonth = monthYield, yieldToDate = yieldToDate,
             connectedCardSpent = spent, connectedCardProjected = projectedSpend, connectedCardAvg = avgSpend,
             cardSpendByMonth = spendByMonth,
+            openBill = cardBill,
         )
 
         // ---------- Fim do mês ----------

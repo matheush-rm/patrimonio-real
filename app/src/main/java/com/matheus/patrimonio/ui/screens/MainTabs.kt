@@ -83,6 +83,8 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
                     onToggleHide = vm::toggleHide,
                     onDismissError = vm::dismissError,
                     onNavigate = vm::go,
+                    preset = ui.statementPreset,
+                    onPresetHandled = vm::statementPresetHandled,
                 )
                 else -> HomeScreen(
                     ui = ui,
@@ -90,6 +92,7 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
                     onToggleHide = vm::toggleHide,
                     onNavigate = vm::go,
                     onDismissError = vm::dismissError,
+                    onOpenStatement = vm::openStatement,
                 )
             }
         }

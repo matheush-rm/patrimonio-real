@@ -147,6 +147,8 @@ object CashFlow {
         connectedCardProjected: Double,
         connectedCardAvg: Double?,
         cardSpendByMonth: Map<YearMonth, Double>,
+        /** Fatura aberta de todos os cartões: vai sair de qualquer jeito, então é o piso do gasto no cartão. */
+        openBill: Double = 0.0,
     ): SavingsView {
         val month = YearMonth.from(today)
         val dim = today.lengthOfMonth()
@@ -158,7 +160,9 @@ object CashFlow {
         fun sumBy(list: List<ClassifiedFlow>) =
             list.groupBy { YearMonth.from(it.date) }.mapValues { (_, l) -> l.sumOf { abs(it.flow.amount) } }
         val incomeByMonth = sumBy(incomes)
-        val expenseByMonth = sumBy(expenses)
+        // Saídas da conta pela mesma conta de Finanças (extrato categorizado), para os dois lugares baterem.
+        val expenseByMonth = runCatching { accountOutflowsByMonth(Ledger.build(sync, state, today)) }
+            .getOrElse { sumBy(expenses) }
 
         val incomeThisMonth = incomeByMonth[month] ?: 0.0
         val salary = state.salary?.takeIf { it > 0 }
@@ -202,9 +206,11 @@ object CashFlow {
         val externalProjected = if (externalPaid > 0) externalPaid else (externalAvg ?: 0.0)
         val externalPending = max(externalProjected - externalPaid, 0.0)
 
-        val cardSpentSoFar = connectedCardSpent + externalPaid
-        val projectedCard = connectedCardProjected + externalProjected
-        val avgCard = if (connectedCardAvg == null && externalAvg == null) null else (connectedCardAvg ?: 0.0) + (externalAvg ?: 0.0)
+        val bill = max(openBill, 0.0)
+        val cardSpentSoFar = max(connectedCardSpent, bill) + externalPaid
+        val projectedCard = max(connectedCardProjected, bill) + externalProjected
+        val avgCard = if (connectedCardAvg == null && externalAvg == null) null
+            else max(connectedCardAvg ?: 0.0, bill) + (externalAvg ?: 0.0)
 
         val incomeSoFar = salaryReceived + extras
         val savedSoFar = (if (salary != null) incomeSoFar else incomeThisMonth) + yieldToDate - cardSpentSoFar - accountSpent
@@ -257,4 +263,10 @@ object CashFlow {
             savingsHistory = history + MonthPoint(month, projectedSavings, partial = true),
         )
     }
+
+    /** Saídas da conta por mês como em Finanças: só movimentos de conta com categoria de gasto, estornos abatendo. */
+    fun accountOutflowsByMonth(view: FinanceView): Map<YearMonth, Double> =
+        view.entries.filter { it.origin == EntryOrigin.ACCOUNT }
+            .groupBy { YearMonth.from(it.date) }
+            .mapValues { (_, l) -> Ledger.expenseOf(l) }
 }

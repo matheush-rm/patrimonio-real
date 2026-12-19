@@ -44,6 +44,8 @@ data class UiState(
     val screen: Screen = Screen.HOME,
     /** Última aba aberta, para onde as telas de detalhe voltam. */
     val tab: Screen = Screen.HOME,
+    /** Filtro que Finanças deve aplicar no extrato ao abrir (vindo de um toque no Patrimônio). */
+    val statementPreset: StatementPreset? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -78,6 +80,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun dismissError() = _ui.update { it.copy(error = null) }
+
+    /** Abre Finanças no mês atual com o extrato já filtrado. */
+    fun openStatement(preset: StatementPreset) =
+        _ui.update { it.copy(screen = Screen.FINANCE, tab = Screen.FINANCE, statementPreset = preset) }
+
+    fun statementPresetHandled() = _ui.update { it.copy(statementPreset = null) }
 
     fun saveSetup(clientId: String, clientSecret: String, drafts: List<ItemDraft>) {
         val typed = draftsToItems(drafts).getOrElse { e ->

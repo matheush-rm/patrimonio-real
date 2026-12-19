@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.ContributionSource
 import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.ui.Screen
+import com.matheus.patrimonio.ui.StatementPreset
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
 import com.matheus.patrimonio.ui.components.DOCK_SPACE
@@ -110,6 +111,7 @@ fun HomeScreen(
     onToggleHide: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onDismissError: () -> Unit,
+    onOpenStatement: (StatementPreset) -> Unit = {},
 ) {
     val d = ui.dashboard
     val hide = ui.local.hideValues
@@ -135,7 +137,7 @@ fun HomeScreen(
             if (d != null) {
                 ui.local.lastSync?.warnings?.forEach { w -> Banner(w, Warning, null) }
                 ReserveCard(d, hide, 0)
-                SavingsCard(d, hide, 1) { onNavigate(Screen.SETTINGS) }
+                SavingsCard(d, hide, 1, onOpenStatement) { onNavigate(Screen.SETTINGS) }
                 EndOfMonthCard(d, hide, 2)
                 ProjectionCard(d, hide, 3) { onNavigate(Screen.SETTINGS) }
                 GoalsCard(d, hide, 4) { onNavigate(Screen.GOALS) }
@@ -330,10 +332,13 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
 
 // ---------------------------------------------------------------- Quanto vou guardar
 
+/** Uma linha de entrada ou saída; [preset] é o filtro do extrato que ela abre. */
+private data class Flow4(val label: String, val value: Double, val color: Color, val preset: StatementPreset? = null)
+
 private enum class SavingsMode(val label: String) { SO_FAR("Até hoje"), PACE("Previsto"), AVERAGE("Pela média") }
 
 @Composable
-private fun SavingsCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary: () -> Unit) {
+private fun SavingsCard(d: Dashboard, hide: Boolean, index: Int, onOpen: (StatementPreset) -> Unit, onSetSalary: () -> Unit) {
     val s = d.savings
     var mode by remember { mutableStateOf(SavingsMode.PACE) }
     val modes = SavingsMode.entries.filter { it != SavingsMode.AVERAGE || s.projectedSavingsAvg != null }
@@ -348,7 +353,9 @@ private fun SavingsCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary: ()
             "• Previsto: ritmo de gastos deste mês misturado com seu histórico.\n" +
             "• Pela média: gastos iguais à média dos últimos meses.\n" +
             "Entradas = salário + extras já recebidos + rendimento. Extras futuros não são previstos.\n" +
-            "Saídas da conta = Pix, boletos e débitos, sem fatura e sem transferências entre suas contas.",
+            "Cartões = fatura aberta de todos os cartões, que vai sair de qualquer jeito (ou o gasto do mês, se for maior).\n" +
+            "Conta = as mesmas saídas da conta de Finanças: Pix, boletos e débitos, sem fatura e sem transferências entre suas contas.\n" +
+            "Toque numa linha para ver no extrato.",
     ) {
         SegmentedTabs(modes, mode, { it.label }) { mode = it }
         Spacer(Modifier.height(16.dp))
@@ -362,47 +369,48 @@ private fun SavingsCard(d: Dashboard, hide: Boolean, index: Int, onSetSalary: ()
         Spacer(Modifier.height(16.dp))
 
         // Entradas e saídas como duas barras na mesma escala
-        val ins: List<Triple<String, Double, Color>>
-        val outs: List<Triple<String, Double, Color>>
+        val ins: List<Flow4>
+        val outs: List<Flow4>
         when (mode) {
             SavingsMode.SO_FAR -> {
                 ins = listOf(
-                    Triple("Entradas", s.incomeSoFar, Positive),
-                    Triple("Rendimento", s.yieldToDate, Mint),
+                    Flow4("Entradas", s.incomeSoFar, Positive, StatementPreset.INCOME),
+                    Flow4("Rendimento", s.yieldToDate, Mint),
                 )
                 outs = listOf(
-                    Triple("Cartões", s.cardSpentSoFar, Negative),
-                    Triple("Conta (Pix, boletos)", s.accountSpentThisMonth, Coral),
+                    Flow4("Cartões", s.cardSpentSoFar, Negative, StatementPreset.CARD),
+                    Flow4("Conta (Pix, boletos)", s.accountSpentThisMonth, Coral, StatementPreset.ACCOUNT),
                 )
             }
             else -> {
                 val avg = mode == SavingsMode.AVERAGE
                 ins = buildList {
                     if (s.salaryConfigured) {
-                        add(Triple("Salário", if (s.salaryReceived > 0) s.salaryReceived else s.salaryPending, Positive))
-                        add(Triple("Extras", s.extrasReceived, Teal))
+                        add(Flow4("Salário", if (s.salaryReceived > 0) s.salaryReceived else s.salaryPending, Positive, StatementPreset.SALARY))
+                        add(Flow4("Extras", s.extrasReceived, Teal, StatementPreset.EXTRAS))
                     } else {
-                        add(Triple("Entradas", s.income, Positive))
+                        add(Flow4("Entradas", s.income, Positive, StatementPreset.INCOME))
                     }
-                    add(Triple("Rendimento", s.yieldThisMonth, Mint))
+                    add(Flow4("Rendimento", s.yieldThisMonth, Mint))
                 }
                 outs = listOf(
-                    Triple("Cartões", if (avg) s.avgCardSpend ?: s.projectedCardSpend else s.projectedCardSpend, Negative),
-                    Triple("Conta (Pix, boletos)", if (avg) s.avgAccountSpend ?: s.projectedAccountSpend else s.projectedAccountSpend, Coral),
+                    Flow4("Cartões", if (avg) s.avgCardSpend ?: s.projectedCardSpend else s.projectedCardSpend, Negative, StatementPreset.CARD),
+                    Flow4("Conta (Pix, boletos)", if (avg) s.avgAccountSpend ?: s.projectedAccountSpend else s.projectedAccountSpend, Coral, StatementPreset.ACCOUNT),
                 )
             }
         }
-        val totalIn = ins.sumOf { max(it.second, 0.0) }
-        val totalOut = outs.sumOf { max(it.second, 0.0) }
+        val totalIn = ins.sumOf { max(it.value, 0.0) }
+        val totalOut = outs.sumOf { max(it.value, 0.0) }
         val scale = max(totalIn, totalOut)
         FlowRow("Entra", totalIn, Positive, hide)
-        StackBar(ins.map { it.second to it.third }, scale, seed = 100)
+        StackBar(ins.map { it.value to it.color }, scale, seed = 100)
         Spacer(Modifier.height(10.dp))
         FlowRow("Sai", totalOut, Negative, hide)
-        StackBar(outs.map { it.second to it.third }, scale, seed = 200)
+        StackBar(outs.map { it.value to it.color }, scale, seed = 200)
         Spacer(Modifier.height(12.dp))
-        ins.forEach { (l, v, c) -> LegendRow(c, l, Fmt.signed(v, hide)) }
-        outs.forEach { (l, v, c) -> LegendRow(c, l, Fmt.signed(-v, hide)) }
+        // Tocar numa linha abre o extrato de Finanças já filtrado
+        ins.forEach { f -> LegendRow(f.color, f.label, Fmt.signed(f.value, hide), onClick = f.preset?.let { p -> { onOpen(p) } }) }
+        outs.forEach { f -> LegendRow(f.color, f.label, Fmt.signed(-f.value, hide), onClick = f.preset?.let { p -> { onOpen(p) } }) }
 
         if (mode != SavingsMode.SO_FAR) {
             Spacer(Modifier.height(10.dp))

@@ -92,7 +92,7 @@ Além do APK (que continua sendo o app principal), há uma versão web para abri
 
 ### Diferenças para o Android
 
-- **Sem bloqueio por biometria** dentro do app (o iPhone já pede Face ID para desbloquear).
+- **Entrar com Face ID**: depois de conectar, o app pede para ativar o Face ID (uma passkey do próprio aparelho, que não vai para servidor nenhum) e passa a pedir o rosto ao abrir e ao voltar depois de 1 minuto. Se o aparelho não tiver Face ID, Touch ID ou digital, o app abre direto. A passkey só confirma que é você; os dados continuam no navegador como abaixo.
 - **Credenciais e dados ficam só neste navegador** (localStorage do site), **sem a cifragem do Android Keystore**.
   O site `matheush-rm.github.io` é o mesmo para todos os seus repositórios com GitHub Pages, então qualquer outro
   site seu publicado ali conseguiria ler esses dados. "Apagar tudo" em Ajustes limpa.

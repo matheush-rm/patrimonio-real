@@ -99,6 +99,7 @@ import com.matheus.patrimonio.domain.Ledger
 import com.matheus.patrimonio.domain.MonthSummary
 import com.matheus.patrimonio.domain.Tx
 import com.matheus.patrimonio.ui.Screen
+import com.matheus.patrimonio.ui.StatementPreset
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
 import com.matheus.patrimonio.ui.components.CategoryIcon
@@ -130,6 +131,7 @@ import com.matheus.patrimonio.ui.theme.MoneyMid
 import com.matheus.patrimonio.ui.theme.Negative
 import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Warning
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -144,7 +146,16 @@ private enum class Kind(val label: String) { ALL("Tudo"), IN("Entradas"), OUT("S
  * @param txs quando vem do cartão: só as compras que formam o valor tocado (de qualquer mês).
  * @param scope de onde veio, para o chip do filtro (ex.: "Fatura de jan").
  */
-private data class StatementFilter(val category: Category, val txs: Set<Tx>? = null, val scope: String? = null)
+private data class StatementFilter(
+    val category: Category? = null,
+    val txs: Set<Tx>? = null,
+    val scope: String? = null,
+    /** Filtro pronto vindo do Patrimônio (salário, extras, cartões, conta). */
+    val preset: StatementPreset? = null,
+) {
+    val label: String get() = (scope?.let { "$it · " } ?: "") + (preset?.label ?: category?.label.orEmpty())
+    val income: Boolean get() = preset?.income ?: (category?.type == CategoryType.INCOME)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,6 +170,8 @@ fun FinanceScreen(
     onToggleHide: () -> Unit,
     onDismissError: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    preset: StatementPreset? = null,
+    onPresetHandled: () -> Unit = {},
 ) {
     val hide = ui.local.hideValues
     val scroll = rememberScrollState()
@@ -170,6 +183,19 @@ fun FinanceScreen(
     fun pick(f: StatementFilter) {
         catFilter = f
         scope.launch { scroll.animateScrollTo(statementY) }
+    }
+
+    // Veio de um toque no Patrimônio: mês atual, extrato filtrado e rolado até ele
+    LaunchedEffect(preset, view) {
+        val p = preset ?: return@LaunchedEffect
+        val v = view ?: return@LaunchedEffect
+        onMonth(YearMonth.from(v.today))
+        val billTxs = bills?.current?.parts?.flatMap { it.txs }?.toSet()?.takeIf { it.isNotEmpty() }
+        catFilter = if (p == StatementPreset.CARD && billTxs != null) StatementFilter(txs = billTxs, scope = "Fatura aberta", preset = p)
+            else StatementFilter(preset = p)
+        onPresetHandled()
+        delay(400) // espera a troca de aba e o extrato aparecer
+        scroll.animateScrollTo(statementY)
     }
 
     PullToRefreshBox(
@@ -860,19 +886,20 @@ private fun StatementCard(
     var showNeutral by remember { mutableStateOf(false) }
     var limit by remember(month, kind, query, catFilter, showNeutral) { mutableIntStateOf(40) }
     LaunchedEffect(catFilter) {
-        catFilter?.let { kind = if (it.category.type == CategoryType.INCOME) Kind.IN else Kind.ALL }
+        catFilter?.let { kind = if (it.income) Kind.IN else Kind.ALL }
     }
 
     val q = query.trim().lowercase()
     val cat = catFilter?.category
     val txs = catFilter?.txs
+    val preset = catFilter?.preset
     // Com busca (ou vindo do cartão, cujas compras podem ser de outros meses), procura em todos os meses;
     // senão, só no mês escolhido
     val allMonths = q.isNotEmpty() || txs != null
     val filtered = view.entries.filter { e ->
         (allMonths || YearMonth.from(e.date) == month) &&
             (showNeutral || e.counts || cat == e.category) &&
-            (cat == null || if (txs != null) e.tx in txs else e.category == cat) &&
+            (if (txs != null) e.tx in txs else (cat == null || e.category == cat) && (preset == null || preset.matches(e))) &&
             when (kind) { Kind.ALL -> true; Kind.IN -> e.amount > 0; Kind.OUT -> e.amount < 0 } &&
             (q.isEmpty() || q in e.title.lowercase() || q in e.rawDescription.lowercase() || q in e.category.label.lowercase())
     }
@@ -897,9 +924,10 @@ private fun StatementCard(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             catFilter?.let { f ->
-                val st = styleOf(f.category)
+                val st = f.category?.let { styleOf(it) }
+                val color = st?.color ?: if (f.income) Positive else MaterialTheme.colorScheme.primary
                 Pill(
-                    (f.scope?.let { "$it · " } ?: "") + f.category.label + "  ✕", st.color, st.color.copy(alpha = 0.14f),
+                    f.label + "  ✕", color, color.copy(alpha = 0.14f),
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onCatFilter(null) },
                 )
             }

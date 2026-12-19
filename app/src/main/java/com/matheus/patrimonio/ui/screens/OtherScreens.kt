@@ -72,7 +72,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -159,47 +161,138 @@ private fun FloatingAction(label: String, modifier: Modifier = Modifier, onClick
 
 @Composable
 fun SetupScreen(ui: UiState, vm: AppViewModel) {
+    // Três passos curtos: Pluggy, bancos (opcional) e salário (opcional)
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var drafts by remember { mutableStateOf(draftsFrom(ui.local.items, listOf("Nubank", "Inter"))) }
-    DetailScaffold("Bem-vindo", "Conecte sua Pluggy para o app ler seus bancos.", onBack = null) {
-        SectionCard(
-            "Conecte sua Pluggy", Icons.Filled.Lock,
-            info = "Tudo fica só neste aparelho, criptografado com uma chave do Android Keystore.\nNada vai para nuvem, backup ou repositório.",
-        ) {
-            Pill("Fica só no seu celular", Positive, Positive.copy(alpha = 0.12f), leading = "🔒")
-            Spacer(Modifier.height(14.dp))
-            TextEntryField(clientId, { clientId = it }, label = "Client ID", shape = FieldShape, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            TextEntryField(
-                secret, { secret = it }, label = "Client Secret", password = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                shape = FieldShape, modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Bancos", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                InfoDot(
-                    "Item IDs dos bancos",
-                    "Opcionais: se ficarem vazios eu tento achar suas conexões sozinho.\n" +
-                        "Onde achar: dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID.",
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            ItemsEditor(drafts, { drafts = it })
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = { vm.saveSetup(clientId, secret, drafts) },
-                enabled = !ui.syncing,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(50),
-            ) {
-                if (ui.syncing) CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
-                else Text("Validar e salvar")
-            }
-            ui.syncStep?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-        }
+    var salary by remember { mutableStateOf(ui.local.salary?.let { String.format(Fmt.BR, "%.2f", it) } ?: "") }
+    var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
+    val titles = listOf("Conecte a Pluggy", "Seus bancos", "Seu salário")
+
+    fun finish(withSalary: Boolean) {
+        if (withSalary) vm.setSalary(parseMoney(salary), salaryDay.toIntOrNull()) else vm.setSalary(null, null)
+        vm.saveSetup(clientId, secret, drafts)
+    }
+
+    DetailScaffold(
+        "Bem-vindo",
+        "Passo ${step + 1} de 3",
+        onBack = if (step > 0 && !ui.syncing) ({ step-- }) else null,
+    ) {
+        StepDots(step, titles)
         ErrorBanner(ui, vm)
+        when (step) {
+            0 -> SectionCard(titles[0], Icons.Filled.Lock) {
+                Steps(
+                    "Entre em dashboard.pluggy.ai e crie uma aplicação.",
+                    "Copie o Client ID e o Client Secret dela.",
+                    "Cole os dois aqui.",
+                )
+                Spacer(Modifier.height(14.dp))
+                TextEntryField(clientId, { clientId = it }, label = "Client ID", shape = FieldShape, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                TextEntryField(
+                    secret, { secret = it }, label = "Client Secret", password = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = FieldShape, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                Pill("Fica só neste aparelho", Positive, Positive.copy(alpha = 0.12f), leading = "🔒")
+                Spacer(Modifier.height(16.dp))
+                StepButton("Continuar", enabled = clientId.isNotBlank() && secret.isNotBlank()) { step = 1 }
+            }
+            1 -> SectionCard(
+                titles[1], Icons.Filled.AccountBalance,
+                info = "Onde achar o Item ID: dashboard da Pluggy → sua aplicação → Demo → ⋮ → Copiar Item ID.",
+            ) {
+                Text(
+                    "Opcional. Se deixar vazio, eu procuro suas conexões sozinho.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                ItemsEditor(drafts, { drafts = it })
+                Spacer(Modifier.height(12.dp))
+                StepButton("Continuar") { step = 2 }
+            }
+            else -> SectionCard(titles[2], Icons.Filled.Work) {
+                Text(
+                    "O valor líquido que cai na conta. Uso para prever quanto sobra no mês.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        salary, { salary = it },
+                        label = { Text("Líquido (R$)") }, singleLine = true, shape = FieldShape,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1.6f),
+                    )
+                    OutlinedTextField(
+                        salaryDay, { t -> salaryDay = t.filter { it.isDigit() }.take(2) },
+                        label = { Text("Dia") }, singleLine = true, shape = FieldShape,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                val salaryOk = (parseMoney(salary) ?: 0.0) > 0 && (salaryDay.toIntOrNull() ?: 0) in 1..31
+                Spacer(Modifier.height(16.dp))
+                StepButton(if (ui.syncing) null else "Conectar e começar", enabled = salaryOk && !ui.syncing) { finish(withSalary = true) }
+                TextButton(
+                    onClick = { finish(withSalary = false) },
+                    enabled = !ui.syncing,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pular por enquanto") }
+                ui.syncStep?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Bolinhas com o nome de cada passo; a do passo atual fica destacada. */
+@Composable
+private fun StepDots(step: Int, titles: List<String>) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        titles.forEachIndexed { i, t ->
+            val on = i <= step
+            Pill(
+                "${i + 1}. $t",
+                if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+    }
+}
+
+/** Instruções numeradas, uma linha cada. */
+@Composable
+private fun Steps(vararg lines: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        lines.forEachIndexed { i, l ->
+            Row(verticalAlignment = Alignment.Top) {
+                Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(20.dp))
+                Text(l, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** Botão principal do passo; sem texto mostra o carregando. */
+@Composable
+private fun StepButton(label: String?, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(50),
+    ) {
+        if (label == null) CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+        else Text(label)
     }
 }
 
