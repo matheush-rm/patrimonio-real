@@ -12,10 +12,25 @@ plugins {
 
 val appSrc = projectDir.resolve("../app/src/main/java/com/matheus/patrimonio").normalize()
 
-// As telas do app Android, copiadas para build/ antes de compilar. Na cópia só muda uma coisa:
-// statusBarsPadding/navigationBarsPadding passam a vir de web/src (SafeArea.kt), porque no
-// navegador os do Compose valem zero e o topo das telas ficava embaixo da barra de horas do iPhone.
+// As telas do app Android, copiadas para build/ antes de compilar. Na cópia só mudam estes imports,
+// que passam a vir de web/src:
+// - statusBarsPadding/navigationBarsPadding (SafeArea.kt), porque no navegador os do Compose valem
+//   zero e o topo das telas ficava embaixo da barra de horas do iPhone;
+// - o que é clicável ou rola de lado (Pointer.kt), para ter cursor de mãozinha e arrastar com o mouse.
 // Os arquivos do Android não são alterados.
+val webImports = listOf(
+    "androidx.compose.foundation.layout.statusBarsPadding",
+    "androidx.compose.foundation.layout.navigationBarsPadding",
+    "androidx.compose.foundation.clickable",
+    "androidx.compose.foundation.horizontalScroll",
+    "androidx.compose.foundation.selection.selectable",
+    "androidx.compose.material3.Button",
+    "androidx.compose.material3.OutlinedButton",
+    "androidx.compose.material3.TextButton",
+    "androidx.compose.material3.IconButton",
+    "androidx.compose.material3.Switch",
+).associate { "import $it" to "import com.matheus.patrimonio.web.${it.substringAfterLast('.')}" }
+
 val appUi = tasks.register<Sync>("copyAppUi") {
     from(appSrc.resolve("ui")) {
         // Format.kt já vem do web/core; a tela de bloqueio usa biometria do Android;
@@ -23,15 +38,8 @@ val appUi = tasks.register<Sync>("copyAppUi") {
         exclude("**/Format.kt", "**/LockScreen.kt", "**/TextEntryField.kt")
     }
     into(layout.buildDirectory.dir("appUi"))
-    filter { line: String ->
-        when (line.trim()) {
-            "import androidx.compose.foundation.layout.statusBarsPadding" ->
-                "import com.matheus.patrimonio.web.statusBarsPadding"
-            "import androidx.compose.foundation.layout.navigationBarsPadding" ->
-                "import com.matheus.patrimonio.web.navigationBarsPadding"
-            else -> line
-        }
-    }
+    inputs.property("webImports", webImports)
+    filter { line: String -> webImports[line.trim()] ?: line }
 }
 
 kotlin {

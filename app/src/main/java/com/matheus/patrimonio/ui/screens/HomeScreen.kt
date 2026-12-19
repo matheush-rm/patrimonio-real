@@ -69,6 +69,7 @@ import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.StatementPreset
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
+import com.matheus.patrimonio.ui.components.CardColumns
 import com.matheus.patrimonio.ui.components.DOCK_SPACE
 import com.matheus.patrimonio.ui.components.GoalAmounts
 import com.matheus.patrimonio.ui.components.HeaderStat
@@ -90,6 +91,7 @@ import com.matheus.patrimonio.ui.components.SpendGauge
 import com.matheus.patrimonio.ui.components.StackBar
 import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
+import com.matheus.patrimonio.ui.components.contentWidth
 import com.matheus.patrimonio.ui.components.enterAnim
 import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Coral
@@ -124,7 +126,7 @@ fun HomeScreen(
             Header(ui, d, hide, onToggleHide, onRefresh, onNavigate)
             // Atalhos: metas, extrato e contas (atualizar fica no topo e no puxar para baixo)
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 6.dp),
+                Modifier.contentWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val goals = ui.local.goals.size
@@ -137,11 +139,13 @@ fun HomeScreen(
             if (d != null) {
                 // Avisos de "atualização sob demanda indisponível" de versões antigas não aparecem mais
                 ui.local.lastSync?.warnings?.filterNot { "sob demanda" in it }?.forEach { w -> Banner(w, Warning, null) }
-                ReserveCard(d, hide, 0)
-                SavingsCard(d, hide, 1, onOpenStatement) { onNavigate(Screen.SETTINGS) }
-                EndOfMonthCard(d, hide, 2)
-                ProjectionCard(d, hide, 3) { onNavigate(Screen.SETTINGS) }
-                GoalsCard(d, hide, 4) { onNavigate(Screen.GOALS) }
+                CardColumns {
+                    ReserveCard(d, hide, 0)
+                    SavingsCard(d, hide, 1, onOpenStatement) { onNavigate(Screen.SETTINGS) }
+                    EndOfMonthCard(d, hide, 2)
+                    ProjectionCard(d, hide, 3) { onNavigate(Screen.SETTINGS) }
+                    GoalsCard(d, hide, 4) { onNavigate(Screen.GOALS) }
+                }
                 Footnote(d)
             } else {
                 Column(Modifier.fillMaxWidth().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -150,7 +154,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(12.dp))
                         Text(ui.syncStep ?: "Buscando seus dados…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        Text("Puxe para baixo para buscar seus dados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Puxe para baixo ou toque em atualizar para buscar seus dados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -228,7 +232,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
                 }
             }
             Text(
-                "Puxe a tela para baixo para pedir dados novos aos bancos.",
+                "Puxe a tela para baixo ou toque em atualizar para pedir dados novos aos bancos.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -239,7 +243,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
 @Composable
 internal fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?) {
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.contentWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
         color = color.copy(alpha = 0.12f),
     ) {

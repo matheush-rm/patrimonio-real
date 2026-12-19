@@ -103,6 +103,7 @@ import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.StatementPreset
 import com.matheus.patrimonio.ui.UiState
 import com.matheus.patrimonio.ui.components.AnimatedAmount
+import com.matheus.patrimonio.ui.components.CardColumns
 import com.matheus.patrimonio.ui.components.CategoryIcon
 import com.matheus.patrimonio.ui.components.DOCK_SPACE
 import com.matheus.patrimonio.ui.components.DualBars
@@ -124,6 +125,7 @@ import com.matheus.patrimonio.ui.components.SpendGauge
 import com.matheus.patrimonio.ui.components.StackBar
 import com.matheus.patrimonio.ui.components.StatTile
 import com.matheus.patrimonio.ui.components.TileRow
+import com.matheus.patrimonio.ui.components.contentWidth
 import com.matheus.patrimonio.ui.components.styleOf
 import com.matheus.patrimonio.ui.theme.Brand
 import com.matheus.patrimonio.ui.theme.Coral
@@ -224,7 +226,7 @@ fun FinanceScreen(
                 Spacer(Modifier.height(10.dp))
                 // Ao trocar de mês os cartões entram de novo (e os gráficos se redesenham), como na primeira abertura
                 key(summary.month) {
-                    Column(Modifier.onGloballyPositioned { cardsY = it.positionInParent().y.toInt() }) {
+                    CardColumns(Modifier.onGloballyPositioned { cardsY = it.positionInParent().y.toInt() }) {
                         WhereItGoesCard(summary, hide, 0) { pick(StatementFilter(it)) }
                         // Cartão (gasto do mês + faturas) é sempre o de agora: aparece só no mês atual
                         val d = ui.dashboard
@@ -242,7 +244,7 @@ fun FinanceScreen(
                         insights?.recurring?.takeIf { it.isNotEmpty() }?.let { RecurringCard(it, hide, 6) }
                     }
                 }
-                Box(Modifier.onGloballyPositioned { statementY = it.positionInParent().y.toInt() }) {
+                Box(Modifier.onGloballyPositioned { statementY = it.positionInParent().y.toInt() }.contentWidth()) {
                     StatementCard(view, summary.month, hide, catFilter, { catFilter = it }, 7) { detail = it }
                 }
             } else {
@@ -252,7 +254,7 @@ fun FinanceScreen(
                         Spacer(Modifier.height(12.dp))
                         Text(ui.syncStep ?: "Buscando seus dados…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        Text("Puxe para baixo para buscar seus dados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Puxe para baixo ou toque em atualizar para buscar seus dados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -362,10 +364,10 @@ private fun WhereItGoesCard(s: MonthSummary, hide: Boolean, index: Int, onPick: 
             ScribbleDonut(
                 values = values,
                 colors = colors,
-                centerTitle = selLabel ?: "Total de saídas",
-                centerValue = if (selValue != null) {
-                    Fmt.money(selValue, hide) + " · " + Fmt.pct(selValue / s.expense.coerceAtLeast(0.01), 0)
-                } else Fmt.money(s.expense, hide),
+                centerTitle = if (selLabel != null && selValue != null) {
+                    selLabel + " · " + Fmt.pct(selValue / s.expense.coerceAtLeast(0.01), 0)
+                } else "Total de saídas",
+                centerValue = Fmt.money(selValue ?: s.expense, hide),
                 selected = sel,
                 onSelect = { sel = it },
             )

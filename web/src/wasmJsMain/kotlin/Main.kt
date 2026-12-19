@@ -30,6 +30,7 @@ import com.matheus.patrimonio.ui.theme.AppTheme
 import com.matheus.patrimonio.ui.theme.AppearancePrefs
 import com.matheus.patrimonio.web.FaceIdLock
 import com.matheus.patrimonio.web.FaceIdScreen
+import com.matheus.patrimonio.web.WithMouseHover
 import kotlinx.browser.document
 import org.w3c.dom.events.Event
 
@@ -56,7 +57,7 @@ private fun App() {
     val dark = AppearancePrefs.themeMode.isDark(isSystemInDarkTheme())
     LaunchedEffect(accent, dark) { setThemeColor(if (accent.darkHeaderText) "light" else "dark") }
 
-    AppTheme(accent, dark) { BoilProvider {
+    AppTheme(accent, dark) { WithMouseHover { BoilProvider {
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
             val vm = remember { AppViewModel(WebApplication) }
             val ui by vm.ui.collectAsState()
@@ -99,7 +100,7 @@ private fun App() {
                 } }
             }
         }
-    } }
+    } } }
 }
 
 @JsFun("() => { const s = document.getElementById('splash'); if (s) s.remove(); }")

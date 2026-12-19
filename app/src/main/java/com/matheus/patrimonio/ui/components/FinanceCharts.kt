@@ -58,8 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -140,7 +142,7 @@ fun CategoryIcon(cat: Category, size: Dp = 40.dp) {
 
 /**
  * Rosca rabiscada: cada fatia é um traço grosso tremido que cresce ao aparecer.
- * Tocar numa fatia a destaca; o centro mostra o rótulo e o valor dela (ou o total).
+ * Tocar numa fatia (ou passar o mouse) a destaca; o centro mostra o rótulo e o valor dela (ou o total).
  */
 @Composable
 fun ScribbleDonut(
@@ -164,22 +166,35 @@ fun ScribbleDonut(
     val current by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
 
+    // Fatia embaixo do ponto; null no miolo
+    fun sliceAt(o: Offset, side: Int): Int? {
+        val c = side / 2f
+        if (hypot(o.x - c, o.y - c) < side * 0.22f) return null
+        // Ângulo a partir do topo, no sentido horário
+        var a = Math.toDegrees(atan2((o.y - c).toDouble(), (o.x - c).toDouble())) + 90
+        if (a < 0) a += 360
+        var acc = 0.0
+        return values.indexOfFirst { v -> acc += v / total * 360; a <= acc }.takeIf { it >= 0 }
+    }
+    // Com o mouse em cima a fatia já está destacada: o clique não pode apagar
+    var hovering by remember { mutableStateOf(false) }
+
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(
-            Modifier.size(size).pointerInput(values) {
-                detectTapGestures { o ->
-                    val cx = this.size.width / 2f
-                    val cy = this.size.height / 2f
-                    val dist = hypot(o.x - cx, o.y - cy)
-                    if (dist < this.size.width * 0.22f) { select(null); return@detectTapGestures }
-                    // Ângulo a partir do topo, no sentido horário
-                    var a = Math.toDegrees(atan2((o.y - cy).toDouble(), (o.x - cx).toDouble())) + 90
-                    if (a < 0) a += 360
-                    var acc = 0.0
-                    val hit = values.indexOfFirst { v -> acc += v / total * 360; a <= acc }
-                    select(if (hit == current) null else hit.takeIf { it >= 0 })
+            Modifier.size(size)
+                .mouseHover(values) { o ->
+                    hovering = o != null
+                    val hit = o?.takeIf { hypot(it.x - this.size.width / 2f, it.y - this.size.height / 2f) <= this.size.width / 2f }
+                        ?.let { sliceAt(it, this.size.width) }
+                    if (hit != current) select(hit)
                 }
-            }
+                .pointerInput(values) {
+                    detectTapGestures { o ->
+                        if (hovering) return@detectTapGestures
+                        val hit = sliceAt(o, this.size.width)
+                        select(if (hit == current) null else hit)
+                    }
+                }
         ) {
             val f = boil.value
             val stroke = this.size.minDimension * 0.13f
