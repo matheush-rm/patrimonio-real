@@ -49,3 +49,10 @@ jobs:
 
       - name: Compilar o site
         run: gradle :web:wasmJsBrowserDistribution --no-daemon --stacktrace
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Testes do cofre e do PIN (Worker local)
+        run: node --test web/worker/test/vault.test.mjs

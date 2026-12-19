@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
+import androidx.lifecycle.viewModelScope
+import com.matheus.patrimonio.data.LocalStore
 import com.matheus.patrimonio.ui.AppViewModel
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.components.BoilProvider
@@ -32,11 +34,12 @@ import com.matheus.patrimonio.web.FaceIdLock
 import com.matheus.patrimonio.web.FaceIdScreen
 import com.matheus.patrimonio.web.WithMouseHover
 import kotlinx.browser.document
+import kotlinx.coroutines.cancel
 import org.w3c.dom.events.Event
 
 /**
  * Versão web do MainActivity: mesma navegação e mesmas telas do Android.
- * Sem tela de bloqueio (a biometria do Android não existe aqui; o iPhone já pede Face ID para desbloquear).
+ * A tela de bloqueio é a FaceIdScreen: os dados só são lidos depois que ela abre o cofre.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
@@ -59,48 +62,57 @@ private fun App() {
 
     AppTheme(accent, dark) { WithMouseHover { BoilProvider {
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
-            val vm = remember { AppViewModel(WebApplication) }
-            val ui by vm.ui.collectAsState()
-
-            // No Android isso roda no ON_RESUME; aqui, ao abrir e ao voltar para a aba.
-            LaunchedEffect(ui.loading) { if (!ui.loading) vm.autoRefresh() }
-            DisposableEffect(vm) {
-                val onVisible: (Event) -> Unit = {
-                    if (pageVisible()) {
-                        FaceIdLock.onVisible()
-                        vm.autoRefresh()
-                    } else {
-                        FaceIdLock.onHidden()
-                    }
-                }
-                document.addEventListener("visibilitychange", onVisible)
-                onDispose { document.removeEventListener("visibilitychange", onVisible) }
-            }
-
-            val lock = FaceIdLock.state
-            when {
-                ui.loading || lock == FaceIdLock.State.CHECKING -> LoadingScreen()
-                !ui.hasCredentials -> SetupScreen(ui, vm)
-                // Depois de conectar: pede para ativar o Face ID; depois disso, pede para entrar
-                lock == FaceIdLock.State.ASK_SETUP -> FaceIdScreen(setup = true, onWipe = vm::wipeAll)
-                lock == FaceIdLock.State.LOCKED -> FaceIdScreen(setup = false, onWipe = vm::wipeAll)
-                else -> AnimatedContent(
-                    targetState = if (ui.screen.isTab) Screen.HOME else ui.screen,
-                    transitionSpec = {
-                        val forward = targetState != Screen.HOME
-                        (slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(320)))
-                            .togetherWith(fadeOut(tween(160)))
-                    },
-                    label = "screens",
-                ) { screen -> when (screen) {
-                    Screen.HOME, Screen.FINANCE -> MainTabs(ui, vm)
-                    Screen.GOALS -> GoalsScreen(ui, vm) { vm.back() }
-                    Screen.SOURCES -> SourcesScreen(ui, vm) { vm.back() }
-                    Screen.SETTINGS -> SettingsScreen(ui, vm) { vm.back() }
-                } }
+            when (FaceIdLock.state) {
+                FaceIdLock.State.CHECKING -> LoadingScreen()
+                FaceIdLock.State.UNLOCKED -> Session()
+                else -> FaceIdScreen(onWipe = { LocalStore(WebContext).wipe() })
             }
         }
     } } }
+}
+
+/** O app aberto. Ao bloquear, sai da tela e leva junto o ViewModel com os dados decifrados. */
+@Composable
+private fun Session() {
+    val vm = remember { AppViewModel(WebApplication) }
+    val ui by vm.ui.collectAsState()
+
+    // No Android isso roda no ON_RESUME; aqui, ao abrir e ao voltar para a aba.
+    LaunchedEffect(ui.loading) { if (!ui.loading) vm.autoRefresh() }
+    DisposableEffect(vm) {
+        val onVisible: (Event) -> Unit = {
+            if (pageVisible()) {
+                FaceIdLock.onVisible()
+                if (FaceIdLock.state == FaceIdLock.State.UNLOCKED) vm.autoRefresh()
+            } else {
+                FaceIdLock.onHidden()
+            }
+        }
+        document.addEventListener("visibilitychange", onVisible)
+        onDispose {
+            document.removeEventListener("visibilitychange", onVisible)
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    when {
+        ui.loading -> LoadingScreen()
+        !ui.hasCredentials -> SetupScreen(ui, vm)
+        else -> AnimatedContent(
+            targetState = if (ui.screen.isTab) Screen.HOME else ui.screen,
+            transitionSpec = {
+                val forward = targetState != Screen.HOME
+                (slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(320)))
+                    .togetherWith(fadeOut(tween(160)))
+            },
+            label = "screens",
+        ) { screen -> when (screen) {
+            Screen.HOME, Screen.FINANCE -> MainTabs(ui, vm)
+            Screen.GOALS -> GoalsScreen(ui, vm) { vm.back() }
+            Screen.SOURCES -> SourcesScreen(ui, vm) { vm.back() }
+            Screen.SETTINGS -> SettingsScreen(ui, vm) { vm.back() }
+        } }
+    }
 }
 
 @JsFun("() => { const s = document.getElementById('splash'); if (s) s.remove(); }")

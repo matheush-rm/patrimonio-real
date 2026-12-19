@@ -1,9 +1,9 @@
-name: Versão web (GitHub Pages)
+name: Versão web (Cloudflare)
 
-# Publica a versão web (para o iPhone) no GitHub Pages a cada push na main.
+# Publica a versão web e a API do PIN em waddles.matheushrm.dev a cada push na main.
 # Não mexe no APK: a release do Android continua no outro workflow.
-# Só publica se o GitHub Pages estiver ligado em Settings → Pages → Source: "GitHub Actions";
-# sem isso, compila e avisa, sem falhar.
+# Só publica se os GitHub Secrets CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID existirem;
+# sem eles, compila, testa e avisa, sem falhar.
 on:
   push:
     branches: [main]
@@ -11,18 +11,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: cloudflare
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      pages: ${{ steps.pages.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
 
@@ -44,30 +40,21 @@ jobs:
       - name: Marcar a versão
         run: sed -i "s|name=\"app-version\" content=\"web\"|name=\"app-version\" content=\"web ${GITHUB_SHA::7}\"|" web/build/dist/wasmJs/productionExecutable/index.html
 
-      - name: GitHub Pages está ligado?
-        id: pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::GitHub Pages desligado. Ligue em Settings → Pages → Source: GitHub Actions e rode este workflow de novo."
-          fi
-
-      - uses: actions/upload-pages-artifact@v3
-        if: steps.pages.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
         with:
-          path: web/build/dist/wasmJs/productionExecutable
+          node-version: '24'
 
-  deploy:
-    needs: build
-    if: needs.build.outputs.pages == 'true'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Testes do cofre e do PIN (Worker local)
+        run: node --test web/worker/test/vault.test.mjs
+
+      - name: Publicar na Cloudflare
+        working-directory: web/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Sem CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID nos Secrets; nada foi publicado."
+            exit 0
+          fi
+          npx --yes wrangler@4.166.0 deploy
