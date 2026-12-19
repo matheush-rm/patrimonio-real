@@ -8,6 +8,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import com.matheus.patrimonio.domain.ZONE
 import kotlin.math.abs
 
 object Fmt {
@@ -33,6 +34,13 @@ object Fmt {
 
     fun shortDate(iso: String?): String =
         iso?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM")) }.getOrNull() } ?: "—"
+
+    /** "18/12 às 14:30" no horário de Brasília; null se não der para ler. */
+    fun dateTime(iso: String?): String? {
+        val z = iso?.let { runCatching { Instant.parse(it).atZone(ZONE) }.getOrNull() } ?: return null
+        val d = z.toLocalDate()
+        return String.format(BR, "%02d/%02d às %02d:%02d", d.dayOfMonth, d.monthValue, z.hour, z.minute)
+    }
 
     fun ago(iso: String?): String {
         val t = iso?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return "nunca"

@@ -100,6 +100,10 @@ data class Dashboard(
     val projection: ReserveProjection,
     val sources: List<SourceView>,
     val cards: List<CardInfo>,
+    /** Extrato categorizado (o mesmo de Finanças), calculado uma vez aqui e reaproveitado nas telas. */
+    val finance: FinanceView? = null,
+    /** Faturas dos cartões, também calculadas uma vez só. */
+    val bills: CardBills? = null,
 )
 
 object FinanceCalculator {
@@ -243,6 +247,8 @@ object FinanceCalculator {
         // ---------- Cartão ----------
         // Fatura aberta somando as compras dela; o saldo do cartão no banco pode ser o limite usado inteiro
         val bills = CardBillsCalc.compute(sync, today)
+        // Extrato categorizado: base única para os gastos do mês no cartão e na conta (igual a Finanças)
+        val ledger = runCatching { Ledger.build(sync, state, today) }.getOrNull()
         val bankBalance = sync.cards.sumOf { abs(it.billBalance) }
         val cardBill = bills?.current?.total ?: bankBalance
         // Comprometido = fatura aberta + parcelas já contratadas. Não usa limite − disponível:
@@ -285,7 +291,8 @@ object FinanceCalculator {
         val avgContribution = contributions.takeIf { it.isNotEmpty() }?.average()
 
         // ---------- Gastos no cartão ----------
-        val spendByMonth = sync.cardTxs.groupBy { tx ->
+        // Mesma conta do "Cartão" de Finanças: compras com categoria de gasto, estornos da mesma categoria abatendo
+        val spendByMonth = ledger?.let { CashFlow.cardOutflowsByMonth(it) } ?: sync.cardTxs.groupBy { tx ->
             runCatching { YearMonth.from(LocalDate.parse(tx.date)) }.getOrNull()
         }.filterKeys { it != null }.mapKeys { it.key!! }.mapValues { (_, l) -> l.sumOf { it.amount } }
         val spent = max(spendByMonth[currentMonth] ?: 0.0, 0.0)
@@ -305,6 +312,7 @@ object FinanceCalculator {
             connectedCardSpent = spent, connectedCardProjected = projectedSpend, connectedCardAvg = avgSpend,
             cardSpendByMonth = spendByMonth,
             openBill = cardBill,
+            ledger = ledger,
         )
 
         // ---------- Fim do mês ----------
@@ -386,6 +394,8 @@ object FinanceCalculator {
             projection = projection,
             sources = views,
             cards = sync.cards,
+            finance = ledger,
+            bills = bills,
         )
     }
 }

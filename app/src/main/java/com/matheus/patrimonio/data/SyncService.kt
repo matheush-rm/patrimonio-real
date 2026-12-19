@@ -131,13 +131,13 @@ object SyncService {
             val last = item.lastUpdatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
             item.status != "UPDATING" && (last == null || Duration.between(last, now) >= refreshOlderThan)
         }
-        if (stale.isNotEmpty()) {
+        // A Pluggy pode recusar o pedido (sem atualização sob demanda no plano): aí fica o último dado
+        // dela, sem aviso, e a data dos dados aparece no topo.
+        val asked = if (stale.isEmpty()) emptyList() else {
             progress("Pedindo dados novos aos bancos…")
-            stale.forEach { ref ->
-                runCatching { client.requestUpdate(ref.id) }.onFailure {
-                    warnings += "${ref.label.ifBlank { "Item" }}: atualização sob demanda indisponível, usando o último dado da Pluggy."
-                }
-            }
+            stale.filter { ref -> runCatching { client.requestUpdate(ref.id) }.isSuccess }
+        }
+        if (asked.isNotEmpty()) {
             // Espera os bancos por no máximo 45 s; quem não responder fica com o último dado da Pluggy.
             val waitStart = Instant.now()
             progress("Aguardando os bancos responderem…")
