@@ -204,8 +204,8 @@ object AiPrompt {
 
             ins?.recurring?.takeIf { it.isNotEmpty() }?.let { rec ->
                 appendLine("## Gastos recorrentes no cartão (assinaturas, mensalidades)")
-                rec.forEach { r -> appendLine("- ${r.name}: ~${m(r.avgAmount)}/mês (apareceu em ${r.months} meses)") }
-                appendLine("- Total recorrente: ~${m(rec.sumOf { it.avgAmount })}/mês")
+                rec.forEach { r -> appendLine("- ${r.name}: ~${m(r.monthly)}/mês (apareceu em ${r.months} ${if (r.months == 1) "mês" else "meses"}${if (r.active) "" else "; sem cobrança recente, última em ${r.lastCharge}"})") }
+                appendLine("- Total recorrente: ~${m(rec.filter { it.active }.sumOf { it.monthly })}/mês")
                 appendLine()
             }
             ins?.weekendShare?.let {
