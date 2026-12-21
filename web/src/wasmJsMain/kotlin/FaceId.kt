@@ -287,7 +287,7 @@ object FaceIdLock {
             "cancel" -> message = "Ativação cancelada. Tente de novo ou deixe para depois."
             "unsupported" -> message = "Seu gerenciador de senhas ou navegador não suporta proteger os dados com passkey (falta a extensão PRF). " +
                 "Tente salvar em outro lugar ou continue só com o PIN."
-            else -> message = "Não consegui ativar ${Unlock.short} neste navegador."
+            else -> message = "Não foi possível ativar ${Unlock.short} neste navegador."
         }
     }
 

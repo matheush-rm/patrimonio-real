@@ -196,7 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val creds = withContext(Dispatchers.IO) { store.loadCredentials() }
                 if (creds == null) {
-                    fail("Não consegui ler suas credenciais da Pluggy. Feche e abra o app de novo")
+                    fail("Não foi possível ler suas credenciais da Pluggy. Feche e abra o app de novo")
                     return@launch
                 }
                 val found = SyncService.discoverItems(creds)

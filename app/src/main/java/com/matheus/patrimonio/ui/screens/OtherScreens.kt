@@ -242,7 +242,7 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
             }
             else -> SectionCard(titles[2], Icons.Filled.Work) {
                 Text(
-                    "O valor líquido que cai na conta. Uso para prever quanto sobra no mês.",
+                    "O valor líquido que cai na conta. Serve para prever quanto sobra no mês.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -608,7 +608,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         SectionCard(
             "Salário", Icons.Filled.Work, index = 0,
             info = "Valor líquido que cai na conta e o dia em que costuma cair.\n" +
-                "Uso para prever quanto você guarda no mês e para reconhecer o salário no extrato. Extras eu identifico sozinho.",
+                "Serve para prever quanto você guarda no mês e para reconhecer o salário no extrato. Extras são identificados automaticamente.",
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -631,7 +631,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         }
         SectionCard(
             "CDI de reserva", Icons.Filled.Percent, index = 1,
-            info = "Uso o CDI do dia direto do Banco Central. Se ele não responder, uso este valor (% ao ano).",
+            info = "CDI do dia consultado no Banco Central. Se ele não responder, vale este valor (% ao ano).",
         ) {
             OutlinedTextField(
                 cdi, { t -> cdi = t; t.replace(",", ".").toDoubleOrNull()?.let { vm.setCdiFallback(it) } },

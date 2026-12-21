@@ -613,7 +613,7 @@ private fun Footnote(d: Dashboard) {
             "Sobre os cálculos",
             "Rendimentos são estimativas brutas a partir das taxas de cada aplicação.\n" +
                 "O crescimento usa fotos diárias da reserva salvas no aparelho e reconstrói meses anteriores pelo extrato.\n" +
-                if (d.cdiFromBcb) "O CDI vem do Banco Central, atualizado hoje." else "O Banco Central não respondeu; usei o CDI informado em Ajustes.",
+                if (d.cdiFromBcb) "O CDI vem do Banco Central, atualizado hoje." else "Banco Central indisponível; usando o CDI informado em Ajustes.",
         )
     }
 }

@@ -99,7 +99,7 @@ fun AskAiSheet(
 
     // Montar o texto nunca pode derrubar o app: se algo falhar, mostra o aviso no lugar.
     fun text(): String = runCatching { build(question, round) }
-        .getOrElse { "Não consegui montar o texto com seus números (${it.javaClass.simpleName}). Atualize os dados e tente de novo." }
+        .getOrElse { "Não foi possível montar o texto com seus números (${it.javaClass.simpleName}). Atualize os dados e tente de novo." }
 
     InfoSheet(topic.title, onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
