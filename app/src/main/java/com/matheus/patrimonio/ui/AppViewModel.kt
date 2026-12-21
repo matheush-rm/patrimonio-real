@@ -204,7 +204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val items = _ui.value.local.items
                 if (items.isEmpty()) {
-                    fail("Nenhum banco conectado. Adicione em Bancos conectados")
+                    fail("Nenhum banco conectado. Adicione um em Contas → Bancos conectados")
                     return@launch
                 }
                 // Se a Pluggy ou um banco travar, o indicador não fica girando para sempre.

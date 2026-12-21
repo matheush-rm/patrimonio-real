@@ -596,13 +596,15 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var confirmWipe by remember { mutableStateOf(false) }
+    // Forçar atualização: o resultado aparece no próprio cartão, perto do botão, e não no topo da tela.
+    var forced by remember { mutableStateOf(false) }
     var salary by remember { mutableStateOf(ui.local.salary?.let { String.format(Fmt.BR, "%.2f", it) } ?: "") }
     var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
     val context = LocalContext.current
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
 
-    DetailScaffold("Ajustes", "Salário, rendimento, aparência, credenciais e privacidade.", onBack = onBack) {
-        ErrorBanner(ui, vm)
+    DetailScaffold("Ajustes", "Salário, rendimento, credenciais, dados, aparência e privacidade.", onBack = onBack) {
+        if (!forced) ErrorBanner(ui, vm)
         SectionCard(
             "Salário", Icons.Filled.Work, index = 0,
             info = "Valor líquido que cai na conta e o dia em que costuma cair.\n" +
@@ -684,7 +686,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = { vm.refresh(force = true, fromScratch = true) },
+                onClick = { forced = true; vm.dismissError(); vm.refresh(force = true, fromScratch = true) },
                 enabled = !ui.syncing,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -692,6 +694,15 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 Icon(Icons.Filled.Refresh, null)
                 Spacer(Modifier.width(8.dp))
                 Text(if (ui.syncing) ui.syncStep ?: "Atualizando…" else "Forçar atualização")
+            }
+            if (forced && !ui.syncing) {
+                Spacer(Modifier.height(10.dp))
+                val error = ui.error
+                if (error != null) {
+                    Text(error, style = MaterialTheme.typography.bodyMedium, color = Negative)
+                } else {
+                    Pill("Atualizado agora", Positive, Positive.copy(alpha = 0.12f), leading = "✓")
+                }
             }
         }
         SectionCard(
