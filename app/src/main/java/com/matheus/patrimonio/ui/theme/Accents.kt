@@ -59,7 +59,7 @@ enum class AppAccent(
         dark = AccentTones(0xFF4BDB82, 0xFF00391A, 0xFF9FEDBB, 0xFF00552B, 0xFFC6F7D7),
     ),
     UNICLASS(
-        "uniclass", "Azul Itaú Uniclass",
+        "uniclass", "Azul Itaú",
         brand = 0xFF0031FE, brandDeep = 0xFF0022B3, onBrand = 0xFFFFFFFF, projected = 0xFF8DA2FF,
         light = AccentTones(0xFF0031FE, 0xFFFFFFFF, 0xFF0022B3, 0xFFE5EBFF, 0xFF001A80),
         dark = AccentTones(0xFF99AEFF, 0xFF001470, 0xFFC2CFFF, 0xFF1A2E8C, 0xFFDDE3FF),
