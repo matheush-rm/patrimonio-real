@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Work
@@ -137,8 +138,8 @@ private fun PassportButton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ErrorBanner(ui: UiState, vm: AppViewModel) {
-    ui.error?.let { Banner(it, Negative) { vm.dismissError() } }
+private fun ErrorBanner(ui: UiState, vm: AppViewModel, withAction: Boolean = true) {
+    ui.error?.let { Banner(it, Negative, { vm.dismissError() }, if (withAction) errorAction(ui) { s -> vm.dismissError(); vm.go(s) } else null) }
 }
 
 /** Dica curta em cartão claro, no lugar das pílulas soltas das telas antigas. */
@@ -199,7 +200,7 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
         onBack = if (step > 0 && !ui.syncing) ({ step-- }) else null,
     ) {
         StepDots(step, titles)
-        ErrorBanner(ui, vm)
+        ErrorBanner(ui, vm, withAction = false)
         when (step) {
             0 -> SectionCard(titles[0], Icons.Filled.Lock) {
                 Steps(
@@ -417,7 +418,7 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             }
         } else null,
     ) {
-        ErrorBanner(ui, vm)
+        ErrorBanner(ui, vm, withAction = false)
         ConnectionsCard(ui, vm, 0)
         if (d == null) {
             Hint("Atualize para ver suas contas.")
@@ -595,13 +596,15 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
     var clientId by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var confirmWipe by remember { mutableStateOf(false) }
+    // Forçar atualização: o resultado aparece no próprio cartão, perto do botão, e não no topo da tela.
+    var forced by remember { mutableStateOf(false) }
     var salary by remember { mutableStateOf(ui.local.salary?.let { String.format(Fmt.BR, "%.2f", it) } ?: "") }
     var salaryDay by remember { mutableStateOf(ui.local.salaryDay?.toString() ?: "") }
     val context = LocalContext.current
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
 
-    DetailScaffold("Ajustes", "Salário, rendimento, aparência, credenciais e privacidade.", onBack = onBack) {
-        ErrorBanner(ui, vm)
+    DetailScaffold("Ajustes", "Salário, rendimento, credenciais, dados, aparência e privacidade.", onBack = onBack) {
+        if (!forced) ErrorBanner(ui, vm)
         SectionCard(
             "Salário", Icons.Filled.Work, index = 0,
             info = "Valor líquido que cai na conta e o dia em que costuma cair.\n" +
@@ -674,7 +677,39 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             AccentPicker(AppearancePrefs.accent) { AppearancePrefs.chooseAccent(context, it) }
         }
         SectionCard(
-            "Privacidade", Icons.Filled.Shield, index = 4,
+            "Dados", Icons.Filled.Refresh, index = 4,
+            info = "Use quando os números parecerem desatualizados ou errados mesmo depois de atualizar.",
+        ) {
+            Text(
+                "Busca tudo de novo na Pluggy. Credenciais, metas e histórico continuam.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { forced = true; vm.dismissError(); vm.refresh(force = true, fromScratch = true) },
+                enabled = !ui.syncing,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Filled.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (ui.syncing) ui.syncStep ?: "Atualizando…" else "Forçar atualização")
+            }
+            if (forced && !ui.syncing) {
+                Spacer(Modifier.height(10.dp))
+                val error = ui.error
+                if (error != null) {
+                    Text(error, style = MaterialTheme.typography.bodyMedium, color = Negative)
+                    errorAction(ui) { screen -> vm.dismissError(); vm.go(screen) }?.let { (label, onClick) ->
+                        TextButton(onClick = onClick) { Text(label) }
+                    }
+                } else {
+                    Pill("Atualizado agora", Positive, Positive.copy(alpha = 0.12f), leading = "✓")
+                }
+            }
+        }
+        SectionCard(
+            "Privacidade", Icons.Filled.Shield, index = 5,
             info = "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android.",
         ) {
             Text(

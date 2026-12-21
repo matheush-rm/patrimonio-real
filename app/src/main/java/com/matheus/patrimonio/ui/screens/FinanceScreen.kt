@@ -221,7 +221,7 @@ fun FinanceScreen(
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             FinanceHeader(ui, view, summary, hide, onMonth, onToggleHide, onRefresh, { onNavigate(Screen.SOURCES) }, { onNavigate(Screen.SETTINGS) })
-            ui.error?.let { err -> Banner(err, Negative, onDismissError) }
+            ui.error?.let { err -> Banner(err, Negative, onDismissError, errorAction(ui, onNavigate)) }
             if (view != null && summary != null) {
                 Spacer(Modifier.height(10.dp))
                 // Ao trocar de mês os cartões entram de novo (e os gráficos se redesenham), como na primeira abertura

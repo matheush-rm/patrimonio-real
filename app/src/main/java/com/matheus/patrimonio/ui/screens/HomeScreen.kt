@@ -135,7 +135,7 @@ fun HomeScreen(
                 val accounts = d?.sources?.count { it.source.kind != com.matheus.patrimonio.domain.SourceKind.CREDIT_CARD } ?: 0
                 ShortcutTile(Icons.Filled.AccountBalance, "Contas", if (accounts > 0) "$accounts contas" else "seus bancos", seed = 3, index = 2) { onNavigate(Screen.SOURCES) }
             }
-            ui.error?.let { err -> Banner(err, Negative, onDismissError) }
+            ui.error?.let { err -> Banner(err, Negative, onDismissError, errorAction(ui, onNavigate)) }
             if (d != null) {
                 // Avisos de "atualização sob demanda indisponível" de versões antigas não aparecem mais
                 ui.local.lastSync?.warnings?.filterNot { "sob demanda" in it }?.forEach { w -> Banner(w, Warning, null) }
@@ -241,7 +241,7 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
 }
 
 @Composable
-internal fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?) {
+internal fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?, action: Pair<String, () -> Unit>? = null) {
     Surface(
         Modifier.contentWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
@@ -251,9 +251,16 @@ internal fun Banner(text: String, color: Color, onDismiss: (() -> Unit)?) {
             Icon(Icons.Filled.WarningAmber, null, tint = color, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            action?.let { (label, onClick) -> TextButton(onClick = onClick) { Text(label, color = color) } }
             if (onDismiss != null) IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Fechar", modifier = Modifier.size(18.dp)) }
         }
     }
+}
+
+/** Botão do aviso de erro que leva à tela que resolve o problema, quando o erro indica uma. */
+internal fun errorAction(ui: UiState, go: (Screen) -> Unit): Pair<String, () -> Unit>? = when (ui.errorAction) {
+    Screen.SOURCES -> "Conectar banco" to { go(Screen.SOURCES) }
+    else -> null
 }
 
 private fun signColor(v: Double) = if (v >= 0) Positive else Negative
