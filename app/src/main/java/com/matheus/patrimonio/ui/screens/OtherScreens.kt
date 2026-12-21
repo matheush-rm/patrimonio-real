@@ -138,8 +138,8 @@ private fun PassportButton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ErrorBanner(ui: UiState, vm: AppViewModel) {
-    ui.error?.let { Banner(it, Negative) { vm.dismissError() } }
+private fun ErrorBanner(ui: UiState, vm: AppViewModel, withAction: Boolean = true) {
+    ui.error?.let { Banner(it, Negative, { vm.dismissError() }, if (withAction) errorAction(ui) { s -> vm.dismissError(); vm.go(s) } else null) }
 }
 
 /** Dica curta em cartão claro, no lugar das pílulas soltas das telas antigas. */
@@ -200,7 +200,7 @@ fun SetupScreen(ui: UiState, vm: AppViewModel) {
         onBack = if (step > 0 && !ui.syncing) ({ step-- }) else null,
     ) {
         StepDots(step, titles)
-        ErrorBanner(ui, vm)
+        ErrorBanner(ui, vm, withAction = false)
         when (step) {
             0 -> SectionCard(titles[0], Icons.Filled.Lock) {
                 Steps(
@@ -418,7 +418,7 @@ fun SourcesScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             }
         } else null,
     ) {
-        ErrorBanner(ui, vm)
+        ErrorBanner(ui, vm, withAction = false)
         ConnectionsCard(ui, vm, 0)
         if (d == null) {
             Hint("Atualize para ver suas contas.")
@@ -700,6 +700,9 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 val error = ui.error
                 if (error != null) {
                     Text(error, style = MaterialTheme.typography.bodyMedium, color = Negative)
+                    errorAction(ui) { screen -> vm.dismissError(); vm.go(screen) }?.let { (label, onClick) ->
+                        TextButton(onClick = onClick) { Text(label) }
+                    }
                 } else {
                     Pill("Atualizado agora", Positive, Positive.copy(alpha = 0.12f), leading = "✓")
                 }

@@ -43,6 +43,8 @@ data class UiState(
     val syncing: Boolean = false,
     val syncStep: String? = null,
     val error: String? = null,
+    /** Tela que resolve o erro, quando houver: o aviso ganha um botão que leva até ela. */
+    val errorAction: Screen? = null,
     val screen: Screen = Screen.HOME,
     /** Última aba aberta, para onde as telas de detalhe voltam. */
     val tab: Screen = Screen.HOME,
@@ -81,7 +83,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> it
         }
     }
-    fun dismissError() = _ui.update { it.copy(error = null) }
+    fun dismissError() = _ui.update { it.copy(error = null, errorAction = null) }
 
     /** Abre Finanças no mês atual com o extrato já filtrado. */
     fun openStatement(preset: StatementPreset) =
@@ -182,14 +184,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob = viewModelScope.launch {
             val previous = _ui.value.local.lastSync
             // O indicador aparece na hora, antes de qualquer chamada de rede.
-            _ui.update { it.copy(syncing = true, syncStep = "Atualizando…", error = null) }
+            _ui.update { it.copy(syncing = true, syncStep = "Atualizando…", error = null, errorAction = null) }
             // Busca do zero: some só da tela, sem gravar. Se o app fechar no meio, o salvo continua lá.
             if (fromScratch && previous != null) showLastSync(null)
             // Falhou: avisa e, numa busca do zero, devolve os dados que estavam na tela.
-            fun fail(message: String) {
+            fun fail(message: String, action: Screen? = null) {
                 if (fromScratch && previous != null && _ui.value.local.lastSync == null) mutate { it.copy(lastSync = previous) }
                 val saved = if (_ui.value.local.lastSync != null) " · mostrando os últimos dados salvos." else ""
-                _ui.update { it.copy(error = message + saved) }
+                _ui.update { it.copy(error = message + saved, errorAction = action) }
             }
             try {
                 val creds = withContext(Dispatchers.IO) { store.loadCredentials() }
@@ -204,7 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val items = _ui.value.local.items
                 if (items.isEmpty()) {
-                    fail("Nenhum banco conectado. Adicione um em Contas → Bancos conectados")
+                    fail("Nenhum banco conectado", action = Screen.SOURCES)
                     return@launch
                 }
                 // Se a Pluggy ou um banco travar, o indicador não fica girando para sempre.
