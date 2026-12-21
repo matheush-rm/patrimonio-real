@@ -606,14 +606,25 @@ private fun Footnote(d: Dashboard) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Pill(
-            "CDI ${Fmt.pct(d.cdiAnnual / 100, 2)} a.a. · " + if (d.cdiFromBcb) "Banco Central" else "manual",
+            "CDI ${Fmt.pct(d.cdiAnnual / 100, 2)} a.a. · " + cdiOrigin(d, "manual"),
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         InfoDot(
             "Sobre os cálculos",
             "Rendimentos são estimativas brutas a partir das taxas de cada aplicação.\n" +
                 "O crescimento usa fotos diárias da reserva salvas no aparelho e reconstrói meses anteriores pelo extrato.\n" +
-                if (d.cdiFromBcb) "O CDI vem do Banco Central, atualizado hoje." else "O Banco Central não respondeu; usei o CDI informado em Ajustes.",
+                when {
+                    !d.cdiFromBcb -> "Banco Central indisponível; usando o CDI informado em Ajustes."
+                    d.cdiDate == null || d.cdiDate == d.today -> "O CDI vem do Banco Central, atualizado hoje."
+                    else -> "Banco Central indisponível; usando o último CDI recebido, de ${Fmt.shortDate(d.cdiDate.toString())}."
+                },
         )
     }
+}
+
+/** De onde veio o CDI: "Banco Central", "Banco Central · 18/12" (último recebido) ou [manual]. */
+internal fun cdiOrigin(d: Dashboard, manual: String): String = when {
+    !d.cdiFromBcb -> manual
+    d.cdiDate == null || d.cdiDate == d.today -> "Banco Central"
+    else -> "Banco Central · " + Fmt.shortDate(d.cdiDate.toString())
 }

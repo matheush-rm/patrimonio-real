@@ -130,7 +130,14 @@ data class SyncData(
     val flows: List<Flow> = emptyList(),
     /** CDI anual (%) mais recente do Banco Central, se disponível. */
     val cdiAnnual: Double? = null,
+    /** Dia (ISO) em que [cdiAnnual] foi recebido do Banco Central. */
+    val cdiDate: String? = null,
     val warnings: List<String> = emptyList(),
     /** Nome do titular como veio do banco (identidade da Pluggy ou dono da conta), se veio. */
     val ownerName: String? = null,
 )
+
+/** Se o Banco Central não respondeu nesta atualização, repete o último CDI recebido dele. */
+fun SyncData.keepLastCdi(previous: SyncData?): SyncData =
+    if (cdiAnnual != null || previous?.cdiAnnual == null) this
+    else copy(cdiAnnual = previous.cdiAnnual, cdiDate = previous.cdiDate ?: previous.fetchedAt.take(10))

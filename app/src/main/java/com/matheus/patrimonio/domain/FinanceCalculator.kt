@@ -60,6 +60,8 @@ data class Dashboard(
     // Rendimento
     val cdiAnnual: Double,
     val cdiFromBcb: Boolean,
+    /** Dia em que o CDI veio do Banco Central; antes de hoje, é o último valor recebido. */
+    val cdiDate: LocalDate?,
     val monthYieldEstimate: Double,
     val monthYieldToDate: Double,
     /** Rendimento estimado por dia neste mês. */
@@ -365,6 +367,9 @@ object FinanceCalculator {
             cardCommitted = cardCommitted,
             cdiAnnual = cdi,
             cdiFromBcb = sync.cdiAnnual != null,
+            cdiDate = sync.cdiAnnual?.let {
+                sync.cdiDate?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() }
+            },
             monthYieldEstimate = monthYield,
             monthYieldToDate = yieldToDate,
             dailyYield = monthYield / dim,

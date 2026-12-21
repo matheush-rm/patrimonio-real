@@ -197,7 +197,7 @@ object SyncService {
             }
 
             val investments = runCatching { client.investments(ref.id) }
-                .onFailure { warnings += "$institution: não consegui ler investimentos/caixinhas." }
+                .onFailure { warnings += "$institution: não foi possível ler investimentos/caixinhas." }
                 .getOrDefault(emptyList())
             for (inv in investments) {
                 // Bruto (igual ao app do banco); líquido guardado à parte
@@ -235,6 +235,7 @@ object SyncService {
             cardTxs = cardTxs,
             flows = flows,
             cdiAnnual = cdi.await(),
+            cdiDate = today.toString(),
             warnings = warnings,
             ownerName = ownerName,
         )
