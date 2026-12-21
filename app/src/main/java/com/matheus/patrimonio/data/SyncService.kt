@@ -235,6 +235,7 @@ object SyncService {
             cardTxs = cardTxs,
             flows = flows,
             cdiAnnual = cdi.await(),
+            cdiDate = today.toString(),
             warnings = warnings,
             ownerName = ownerName,
         )

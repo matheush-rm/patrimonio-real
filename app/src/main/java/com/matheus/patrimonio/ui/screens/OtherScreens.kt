@@ -631,7 +631,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
         }
         SectionCard(
             "CDI de reserva", Icons.Filled.Percent, index = 1,
-            info = "CDI do dia consultado no Banco Central. Se ele não responder, vale este valor (% ao ano).",
+            info = "CDI do dia consultado no Banco Central. Se ele não responder, vale o último recebido; sem nenhum, este valor (% ao ano).",
         ) {
             OutlinedTextField(
                 cdi, { t -> cdi = t; t.replace(",", ".").toDoubleOrNull()?.let { vm.setCdiFallback(it) } },
@@ -642,7 +642,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             ui.dashboard?.let { d ->
                 Spacer(Modifier.height(10.dp))
                 Pill(
-                    "Hoje: ${Fmt.pct(d.cdiAnnual / 100, 2)} a.a. · " + if (d.cdiFromBcb) "Banco Central" else "valor manual",
+                    "Hoje: ${Fmt.pct(d.cdiAnnual / 100, 2)} a.a. · " + cdiOrigin(d, "valor manual"),
                     MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -15,6 +15,7 @@ import com.matheus.patrimonio.domain.Snapshot
 import com.matheus.patrimonio.domain.SourcePref
 import com.matheus.patrimonio.domain.SyncData
 import com.matheus.patrimonio.domain.ZONE
+import com.matheus.patrimonio.domain.keepLastCdi
 import com.matheus.patrimonio.ui.components.ItemDraft
 import com.matheus.patrimonio.ui.components.draftsToItems
 import kotlinx.coroutines.CancellationException
@@ -221,8 +222,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     result == null -> fail("A atualização demorou demais e foi interrompida")
                     result.isFailure -> fail(result.exceptionOrNull()?.message ?: "Falha ao atualizar")
                     else -> {
-                        val data = result.getOrThrow()
                         mutate { st ->
+                            val data = result.getOrThrow().keepLastCdi(st.lastSync)
                             val withData = st.copy(lastSync = data)
                             val d = compute(withData)
                             if (d == null) withData else {
