@@ -13,9 +13,11 @@ import com.matheus.patrimonio.domain.ItemRef
 import com.matheus.patrimonio.domain.LocalState
 import com.matheus.patrimonio.domain.Snapshot
 import com.matheus.patrimonio.domain.SourcePref
+import com.matheus.patrimonio.domain.SyncData
 import com.matheus.patrimonio.domain.ZONE
 import com.matheus.patrimonio.ui.components.ItemDraft
 import com.matheus.patrimonio.ui.components.draftsToItems
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -161,24 +163,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh(force = false)
     }
 
+    /** Troca os dados baixados só na tela (sem gravar). */
+    private fun showLastSync(data: SyncData?) = _ui.update {
+        val local = it.local.copy(lastSync = data)
+        it.copy(local = local, dashboard = compute(local))
+    }
+
     /** A atualização em andamento; só uma por vez. */
     private var refreshJob: Job? = null
 
-    /** force = puxar para atualizar: sempre pede dados novos ao banco. */
-    fun refresh(force: Boolean) {
+    /**
+     * force = puxar para atualizar: sempre pede dados novos ao banco.
+     * fromScratch = Forçar atualização (Ajustes): descarta os dados baixados e busca tudo de novo.
+     * Credenciais, bancos, metas e histórico ficam. Se a busca falhar, os dados anteriores voltam.
+     */
+    fun refresh(force: Boolean, fromScratch: Boolean = false) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
+            val previous = _ui.value.local.lastSync
             // O indicador aparece na hora, antes de qualquer chamada de rede.
             _ui.update { it.copy(syncing = true, syncStep = "Atualizando…", error = null) }
+            // Busca do zero: some só da tela, sem gravar. Se o app fechar no meio, o salvo continua lá.
+            if (fromScratch && previous != null) showLastSync(null)
+            // Falhou: avisa e, numa busca do zero, devolve os dados que estavam na tela.
+            fun fail(message: String) {
+                if (fromScratch && previous != null && _ui.value.local.lastSync == null) mutate { it.copy(lastSync = previous) }
+                val saved = if (_ui.value.local.lastSync != null) " · mostrando os últimos dados salvos." else ""
+                _ui.update { it.copy(error = message + saved) }
+            }
             try {
-                val creds = withContext(Dispatchers.IO) { store.loadCredentials() } ?: return@launch
+                val creds = withContext(Dispatchers.IO) { store.loadCredentials() }
+                if (creds == null) {
+                    fail("Não consegui ler suas credenciais da Pluggy. Feche e abra o app de novo")
+                    return@launch
+                }
                 val found = SyncService.discoverItems(creds)
                 if (found != null) {
                     val merged = mergeItems(_ui.value.local.items, found)
                     if (merged.size != _ui.value.local.items.size) mutate { it.copy(items = merged) }
                 }
                 val items = _ui.value.local.items
-                if (items.isEmpty()) return@launch
+                if (items.isEmpty()) {
+                    fail("Nenhum banco conectado. Adicione em Bancos conectados")
+                    return@launch
+                }
                 // Se a Pluggy ou um banco travar, o indicador não fica girando para sempre.
                 val result = withTimeoutOrNull(SYNC_LIMIT_MS) {
                     runCatching {
@@ -187,12 +215,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                val saved = if (_ui.value.local.lastSync != null) " · mostrando os últimos dados salvos." else ""
                 when {
-                    result == null -> _ui.update { it.copy(error = "A atualização demorou demais e foi interrompida$saved") }
-                    result.isFailure -> _ui.update {
-                        it.copy(error = (result.exceptionOrNull()?.message ?: "Falha ao atualizar") + saved)
-                    }
+                    result == null -> fail("A atualização demorou demais e foi interrompida")
+                    result.isFailure -> fail(result.exceptionOrNull()?.message ?: "Falha ao atualizar")
                     else -> {
                         val data = result.getOrThrow()
                         mutate { st ->
@@ -207,6 +232,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "Falha ao atualizar")
             } finally {
                 // Sai sempre, mesmo se algo der errado no meio.
                 _ui.update { it.copy(syncing = false, syncStep = null) }

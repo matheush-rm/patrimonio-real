@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Work
@@ -674,7 +675,27 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel, onBack: () -> Unit) {
             AccentPicker(AppearancePrefs.accent) { AppearancePrefs.chooseAccent(context, it) }
         }
         SectionCard(
-            "Privacidade", Icons.Filled.Shield, index = 4,
+            "Dados", Icons.Filled.Refresh, index = 4,
+            info = "Use quando os números parecerem desatualizados ou errados mesmo depois de atualizar.",
+        ) {
+            Text(
+                "Busca tudo de novo na Pluggy. Credenciais, metas e histórico continuam.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { vm.refresh(force = true, fromScratch = true) },
+                enabled = !ui.syncing,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Filled.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (ui.syncing) ui.syncStep ?: "Atualizando…" else "Forçar atualização")
+            }
+        }
+        SectionCard(
+            "Privacidade", Icons.Filled.Shield, index = 5,
             info = "Credenciais e dados ficam em arquivos cifrados (AES-256-GCM) fora do backup do Android.",
         ) {
             Text(
