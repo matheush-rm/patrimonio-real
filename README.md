@@ -55,8 +55,9 @@ Não precisa criar aplicação no dashboard da Pluggy. É gratuito para ler os p
 
 ## Sobre "dados mais recentes"
 
-- Ao abrir o app, ele busca tudo na Pluggy e, se o dado do banco tiver mais de 2 h, pede atualização.
-- **Puxar para baixo** sempre pede dados novos aos bancos e espera a resposta (até ~1 min).
+- Ao abrir o app (com pelo menos 5 min desde a última checagem), ele consulta a data dos dados de cada banco na Pluggy e, se tiverem mais de 2 h, pede atualização.
+- Ele só baixa tudo de novo se algum banco tiver novidade ou se for a primeira busca do dia; senão, usa o que está salvo.
+- **Puxar para baixo** sempre pede dados novos aos bancos, espera a resposta (até ~1 min) e baixa tudo.
 - O Passport atualiza as conexões diariamente; se o banco não aceitar atualização sob demanda, o app usa o último dado disponível e mostra há quanto tempo cada banco foi atualizado no topo.
 
 ## Como os números são calculados

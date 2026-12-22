@@ -133,4 +133,6 @@ data class SyncData(
     val warnings: List<String> = emptyList(),
     /** Nome do titular como veio do banco (identidade da Pluggy ou dono da conta), se veio. */
     val ownerName: String? = null,
+    /** Tudo foi lido sem falhas. Só uma busca completa pode ser reaproveitada quando os bancos não têm novidade. */
+    val complete: Boolean = false,
 )

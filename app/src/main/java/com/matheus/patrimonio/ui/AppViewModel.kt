@@ -156,7 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Ao abrir o app: busca dados e pede atualização ao banco se o dado tiver mais de 2h. */
+    /** Ao abrir o app: pede atualização ao banco se o dado tiver mais de 2h e só baixa tudo se houver novidade. */
     fun autoRefresh() {
         val s = _ui.value
         if (!s.hasCredentials || s.syncing) return
@@ -212,7 +212,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // Se a Pluggy ou um banco travar, o indicador não fica girando para sempre.
                 val result = withTimeoutOrNull(SYNC_LIMIT_MS) {
                     runCatching {
-                        SyncService.sync(creds, items, if (force) Duration.ZERO else Duration.ofHours(2)) { step ->
+                        SyncService.sync(
+                            creds, items,
+                            refreshOlderThan = if (force) Duration.ZERO else Duration.ofHours(2),
+                            previous = if (force) null else previous,
+                        ) { step ->
                             _ui.update { it.copy(syncStep = step) }
                         }
                     }

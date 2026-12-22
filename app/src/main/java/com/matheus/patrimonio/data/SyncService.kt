@@ -108,11 +108,14 @@ object SyncService {
     /**
      * @param refreshOlderThan pede atualização ao banco para itens cuja última atualização
      * seja mais antiga que isso. Duration.ZERO = sempre pedir.
+     * @param previous última busca salva: se nenhum banco tiver novidade desde ela, é reaproveitada
+     * sem baixar tudo de novo. null = sempre baixar.
      */
     suspend fun sync(
         creds: Credentials,
         items: List<ItemRef>,
         refreshOlderThan: Duration,
+        previous: SyncData? = null,
         progress: (String) -> Unit,
     ): SyncData = coroutineScope {
         val client = PluggyClient(creds)
@@ -150,7 +153,19 @@ object SyncService {
             }
         }
 
-        // 2) Baixa tudo
+        // 2) Nenhum banco com novidade desde a última busca: usa o que já está salvo
+        if (previous != null && canReuse(previous, items, windowStart, today)) {
+            val current = items.map { ref -> runCatching { client.item(ref.id) }.getOrNull() }
+            if (nothingNew(previous, current)) {
+                return@coroutineScope previous.copy(
+                    fetchedAt = Instant.now().toString(),
+                    cdiAnnual = cdi.await() ?: previous.cdiAnnual,
+                )
+            }
+        }
+
+        // 3) Baixa tudo
+        var complete = true
         val itemInfos = mutableListOf<ItemInfo>()
         val sources = mutableListOf<Source>()
         val cards = mutableListOf<CardInfo>()
@@ -197,13 +212,18 @@ object SyncService {
             }
 
             val investments = runCatching { client.investments(ref.id) }
-                .onFailure { warnings += "$institution: não consegui ler investimentos/caixinhas." }
+                .onFailure {
+                    complete = false
+                    warnings += "$institution: não consegui ler investimentos/caixinhas."
+                }
                 .getOrDefault(emptyList())
             for (inv in investments) {
                 // Bruto (igual ao app do banco); líquido guardado à parte
                 val gross = inv.amount ?: inv.balance ?: 0.0
                 val net = inv.balance ?: inv.amountWithdrawal ?: gross
-                val invFlows = runCatching { client.investmentTransactions(inv.id) }.getOrNull()
+                val invFlows = runCatching { client.investmentTransactions(inv.id) }
+                    .onFailure { complete = false }
+                    .getOrNull()
                     ?.mapNotNull { investmentFlow(it, inv.id) }
                     ?.filter { !LocalDate.parse(it.date).isBefore(windowStart) }
                     .orEmpty()
@@ -237,6 +257,23 @@ object SyncService {
             cdiAnnual = cdi.await(),
             warnings = warnings,
             ownerName = ownerName,
+            complete = complete,
         )
     }
+
+    /**
+     * A busca salva serve para hoje? Precisa ser completa, dos mesmos bancos, da mesma janela e do mesmo dia:
+     * a primeira busca do dia sempre baixa, porque a janela avança e lançamentos com data futura passam a valer.
+     */
+    internal fun canReuse(previous: SyncData, items: List<ItemRef>, windowStart: LocalDate, today: LocalDate): Boolean =
+        previous.complete &&
+            previous.windowStart == windowStart.toString() &&
+            toLocalDate(previous.fetchedAt) == today &&
+            previous.items.map { it.id } == items.map { it.id }
+
+    /** Nenhum banco mudou de data ou de situação desde [previous]. Na dúvida (sem resposta ou sem data), é false. */
+    internal fun nothingNew(previous: SyncData, current: List<PItem?>): Boolean =
+        previous.items.size == current.size && previous.items.zip(current).all { (old, new) ->
+            new?.lastUpdatedAt != null && new.lastUpdatedAt == old.lastUpdatedAt && new.status == old.status
+        }
 }
