@@ -910,8 +910,8 @@ private fun RecurringRow(r: Recurring, hide: Boolean, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
             val months = if (r.months == 1) "em 1 mês" else "em ${r.months} meses"
-            val last = "última em ${Fmt.shortDate(r.lastCharge.toString())}"
-            val sub = if (r.cancelled) "Cancelada · $last" else if (r.active) months else "Sem cobrança recente · $last"
+            val last = Fmt.shortDate(r.lastCharge.toString())
+            val sub = if (r.cancelled) "Última em $last" else if (r.active) months else "Sem cobrança recente · última em $last"
             Text(sub, style = MaterialTheme.typography.labelSmall, color = muted)
         }
         Text(Fmt.money(r.monthly, hide), style = MaterialTheme.typography.labelLarge, color = color)
