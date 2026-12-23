@@ -83,8 +83,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.Bill
 import com.matheus.patrimonio.domain.BillPart
@@ -877,10 +880,19 @@ private fun RecurringCard(list: List<Recurring>, cancelled: List<Recurring>, hid
         "Assinaturas e recorrentes", Icons.Filled.Repeat, index = index,
         info = "Assinaturas conhecidas (Claude, ChatGPT, Spotify…) e cobranças que se repetem no cartão com valor parecido.\n" +
             "• Compras parceladas e IOF não entram.\n" +
-            "• Sem cobrança há mais de 45 dias, a assinatura aparece mas não soma no total.\n" +
+            "• Sem cobrança há mais de 45 dias, a assinatura fica cinza e não soma no total.\n" +
             "• Cancelou? Toque nela e marque como cancelada: sai da lista e do total, e volta sozinha se for cobrada de novo.",
     ) {
-        Pill("~${Fmt.money(list.filter { it.active }.sumOf { it.monthly }, hide)} por mês", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = "🔁")
+        val total = list.filter { it.active }.sumOf { it.monthly }
+        Text(
+            if (total < 0.005) buildAnnotatedString { append("Nenhuma cobrança recente.") }
+            else buildAnnotatedString {
+                append("Você paga cerca de ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append(Fmt.money(total, hide)) }
+                append(" por mês")
+            },
+            style = MaterialTheme.typography.bodyLarge,
+        )
         Spacer(Modifier.height(8.dp))
         list.forEach { r -> RecurringRow(r, hide) { onOpen(r) } }
         if (cancelled.isNotEmpty()) {
@@ -895,7 +907,8 @@ private fun RecurringCard(list: List<Recurring>, cancelled: List<Recurring>, hid
 @Composable
 private fun RecurringRow(r: Recurring, hide: Boolean, onClick: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val color = if (r.cancelled) muted else MaterialTheme.colorScheme.onSurface
+    // Cinza = não soma no total
+    val color = if (r.cancelled || !r.active) muted else MaterialTheme.colorScheme.onSurface
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -906,7 +919,7 @@ private fun RecurringRow(r: Recurring, hide: Boolean, onClick: () -> Unit) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
             val months = if (r.months == 1) "em 1 mês" else "em ${r.months} meses"
             val last = "última em ${Fmt.shortDate(r.lastCharge.toString())}"
-            val sub = if (r.cancelled) "Cancelada · $last" else if (r.active) months else "$months · $last"
+            val sub = if (r.cancelled) "Cancelada · $last" else if (r.active) months else "Sem cobrança recente · $last"
             Text(sub, style = MaterialTheme.typography.labelSmall, color = muted)
         }
         Text(Fmt.money(r.monthly, hide), style = MaterialTheme.typography.labelLarge, color = color)
