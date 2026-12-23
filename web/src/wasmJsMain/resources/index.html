@@ -19,21 +19,70 @@
     <link rel="icon" type="image/png" href="icon-180.png">
     <style>
         html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1b1b1f; overscroll-behavior: none; }
-        #splash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+        #splash { position: fixed; inset: 0; z-index: 10; background: #1b1b1f; display: flex; align-items: center; justify-content: center; flex-direction: column;
                   font: 16px -apple-system, system-ui, sans-serif; color: #e4e1e6; text-align: center; padding: 24px; box-sizing: border-box; }
         #splash small { display: block; margin-top: 8px; opacity: .7; }
+        #splash button { margin-top: 20px; padding: 12px 24px; border: 0; border-radius: 24px; font: inherit; background: #e4e1e6; color: #1b1b1f; cursor: pointer; }
     </style>
 </head>
 <body>
 <div id="splash">Abrindo o ${appName}…
-    <small id="splash-note">No iPhone, precisa do iOS 18.2 ou mais novo.</small>
+    <small>No iPhone, precisa do iOS 18.2 ou mais novo.</small>
 </div>
 <script>
-    // Safari antigo não tem WebAssembly com coleta de lixo (WasmGC): avisa em vez de ficar em branco.
-    window.addEventListener("error", function () {
-        var n = document.getElementById("splash-note");
-        if (n) n.textContent = "Não deu para abrir neste navegador. No iPhone, atualize para o iOS 18.2 ou mais novo.";
-    });
+    // O app é todo desenhado com WebGL. Se o navegador perder o WebGL, ao abrir ou durante o uso, o app
+    // não volta sozinho: recarrega uma vez e, se falhar de novo logo em seguida, explica o que fazer.
+    (function () {
+        var KEY = "waddles.recarregou";
+        var splash = document.getElementById("splash");
+        var failed = false;
+
+        function show(title, note) {
+            failed = true;
+            splash.textContent = title;
+            var small = document.createElement("small");
+            small.textContent = note;
+            var button = document.createElement("button");
+            button.textContent = "Tentar de novo";
+            button.onclick = function () { location.reload(); };
+            splash.append(small, button);
+            document.body.appendChild(splash); // o app já pode ter tirado da tela
+        }
+
+        function reloadOnce() {
+            var last = 0;
+            try {
+                last = Number(sessionStorage.getItem(KEY));
+                sessionStorage.setItem(KEY, Date.now());
+            } catch (e) { last = Date.now(); } // sem como lembrar, não arrisca recarregar sem parar
+            if (Date.now() - last > 60000) return location.reload();
+            show("O navegador está sem aceleração gráfica (WebGL).",
+                "Feche o navegador por completo e abra de novo. No computador, confira também se a aceleração gráfica está ligada nas configurações. Não apague os dados do site.");
+        }
+
+        function graphicsFailed() {
+            if (failed) return;
+            failed = true;
+            if (document.visibilityState === "visible") return reloadOnce();
+            // Em segundo plano o WebGL pode continuar indisponível: espera a pessoa voltar.
+            document.addEventListener("visibilitychange", reloadOnce, { once: true });
+        }
+
+        // Estes eventos não sobem do canvas até a janela; por isso a captura (true).
+        window.addEventListener("webglcontextlost", graphicsFailed, true);
+        window.addEventListener("webglcontextcreationerror", graphicsFailed, true);
+
+        // Outros erros só importam enquanto o app não abriu.
+        function openFailed() {
+            if (failed || !splash.isConnected) return;
+            var gl = document.createElement("canvas").getContext("webgl2");
+            if (!gl || gl.isContextLost()) return graphicsFailed();
+            // Sem internet, ou Safari antigo, que não tem WebAssembly com coleta de lixo (WasmGC).
+            show("Não deu para abrir o app.", "Confira a internet e tente de novo. No iPhone, precisa do iOS 18.2 ou mais novo.");
+        }
+        window.addEventListener("error", openFailed);
+        window.addEventListener("unhandledrejection", openFailed);
+    })();
 </script>
 <script src="vault.js"></script>
 <script src="patrimonio.js"></script>
