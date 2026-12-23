@@ -83,11 +83,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.Bill
 import com.matheus.patrimonio.domain.BillPart
@@ -884,14 +881,9 @@ private fun RecurringCard(list: List<Recurring>, cancelled: List<Recurring>, hid
             "• Cancelou? Toque nela e marque como cancelada: sai da lista e do total, e volta sozinha se for cobrada de novo.",
     ) {
         val total = list.filter { it.active }.sumOf { it.monthly }
-        Text(
-            if (total < 0.005) buildAnnotatedString { append("Nenhuma cobrança recente.") }
-            else buildAnnotatedString {
-                append("Você paga cerca de ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) { append(Fmt.money(total, hide)) }
-                append(" por mês")
-            },
-            style = MaterialTheme.typography.bodyLarge,
+        Pill(
+            if (total < 0.005) "Nenhuma cobrança recente" else "Você paga cerca de ${Fmt.money(total, hide)} por mês",
+            MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer,
         )
         Spacer(Modifier.height(8.dp))
         list.forEach { r -> RecurringRow(r, hide) { onOpen(r) } }
