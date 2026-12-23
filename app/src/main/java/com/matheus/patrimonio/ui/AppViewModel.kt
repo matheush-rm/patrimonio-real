@@ -10,6 +10,7 @@ import com.matheus.patrimonio.domain.Dashboard
 import com.matheus.patrimonio.domain.FinanceCalculator
 import com.matheus.patrimonio.domain.Goal
 import com.matheus.patrimonio.domain.ItemRef
+import com.matheus.patrimonio.domain.Recurring
 import com.matheus.patrimonio.domain.LocalState
 import com.matheus.patrimonio.domain.Snapshot
 import com.matheus.patrimonio.domain.SourcePref
@@ -270,6 +271,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setExternalCard(key: String, external: Boolean) = mutate {
         it.copy(externalCardKeys = if (external) it.externalCardKeys + key else it.externalCardKeys - key)
+    }
+
+    /** Marca a assinatura como cancelada (ou desfaz). Uma cobrança depois da última conhecida a traz de volta. */
+    fun setSubscriptionCancelled(r: Recurring, cancelled: Boolean) = mutate {
+        it.copy(cancelledSubs = if (cancelled) it.cancelledSubs + (r.key to r.lastCharge.toString()) else it.cancelledSubs - r.key)
     }
 
     fun setSalary(value: Double?, day: Int?) = mutate {

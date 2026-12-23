@@ -54,7 +54,10 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
     val view = ui.dashboard?.finance ?: remember(sync, ui.local.salary, ui.local.salaryDay, today) {
         sync?.let { runCatching { Ledger.build(it, ui.local, today) }.getOrNull() }
     }
-    val insights = remember(sync, today) { sync?.let { runCatching { InsightsCalc.compute(it, today) }.getOrNull() } }
+    val cancelledSubs = ui.local.cancelledSubs
+    val insights = remember(sync, today, cancelledSubs) {
+        sync?.let { runCatching { InsightsCalc.compute(it, today, cancelledSubs) }.getOrNull() }
+    }
     val bills = ui.dashboard?.bills ?: remember(sync, today) { sync?.let { runCatching { CardBillsCalc.compute(it, today) }.getOrNull() } }
     // Mês escolhido em Finanças; vale também para o que a IA de finanças recebe
     var monthIso by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,6 +87,7 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
                     onToggleHide = vm::toggleHide,
                     onDismissError = vm::dismissError,
                     onNavigate = vm::go,
+                    onCancelSubscription = vm::setSubscriptionCancelled,
                     preset = ui.statementPreset,
                     onPresetHandled = vm::statementPresetHandled,
                 )

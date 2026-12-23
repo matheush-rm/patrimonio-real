@@ -20,7 +20,7 @@ O app tem duas abas, trocadas pelo **menu flutuante** embaixo (com o botão da I
   - **Para onde vai**: rosca e lista por categoria (cada uma com ícone), comparando com a média.
   - **Ritmo de gastos**: gasto acumulado dia a dia × como os meses anteriores costumam acumular.
   - **De onde vem**: salário, Pix recebidos, rendimentos, estornos/cashback…
-  - **Entradas x saídas** mês a mês, **maiores gastos** e **assinaturas/recorrentes**.
+  - **Entradas x saídas** mês a mês, **maiores gastos** e **assinaturas/recorrentes** (toque numa para marcar como cancelada: sai do total e volta sozinha se for cobrada de novo).
   - **Extrato** geral de cartão + conta: busca (em todos os meses), filtros e detalhes de cada item.
 
 Pagamento de fatura e transferências entre suas contas/caixinhas não contam como gasto nem entrada (as compras do cartão já entram uma a uma); dá para vê-las no extrato com o filtro "Entre contas".

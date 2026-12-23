@@ -208,6 +208,10 @@ object AiPrompt {
                 appendLine("- Total recorrente: ~${m(rec.filter { it.active }.sumOf { it.monthly })}/mês")
                 appendLine()
             }
+            ins?.cancelled?.takeIf { it.isNotEmpty() }?.let { c ->
+                appendLine("Assinaturas que já cancelei (não contar): ${c.joinToString { it.name }}")
+                appendLine()
+            }
             ins?.weekendShare?.let {
                 appendLine("## Hábitos")
                 appendLine("- Fim de semana responde por ${pct(it)} do gasto no cartão (sáb+dom são ~29% dos dias)")

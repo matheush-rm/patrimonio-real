@@ -49,6 +49,8 @@ data class LocalState(
     val salaryDay: Int? = null,
     /** Pagamentos de fatura (chave da descrição) que são de cartões de outros bancos, não conectados. */
     val externalCardKeys: Set<String> = emptySet(),
+    /** Assinaturas marcadas como canceladas: chave ([Recurring.key]) → data da última cobrança conhecida ao marcar. */
+    val cancelledSubs: Map<String, String> = emptyMap(),
     val lastSync: SyncData? = null,
 )
 

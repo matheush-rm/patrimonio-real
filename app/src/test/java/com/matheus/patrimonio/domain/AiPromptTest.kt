@@ -149,3 +149,39 @@ class RecurringTest {
         assertTrue(list.last().name == "ChatGPT / Codex")
     }
 }
+
+class CancelledSubscriptionTest {
+    private val today = LocalDate.of(2026, 12, 19)
+    private val old = (9..11).flatMap { m ->
+        val mm = m.toString().padStart(2, '0')
+        listOf(
+            Tx("2026-$mm-20", 12.90, "Spotify P$mm", category = "Music streaming"),
+            Tx("2026-$mm-21", 80.0, "Escola de Ingles", category = "Education"),
+        )
+    }
+    private fun compute(txs: List<Tx>, cancelled: Map<String, String> = emptyMap()) =
+        InsightsCalc.compute(SyncData(fetchedAt = "2026-12-19T12:00:00Z", windowStart = "2026-06-01", cardTxs = txs), today, cancelled)
+
+    /** Marca tudo como cancelado, como o app faz: chave + última cobrança conhecida. */
+    private val marks = compute(old).recurring.associate { it.key to it.lastCharge.toString() }
+
+    @Test fun cancelledLeavesTheListAndTotal() {
+        assertTrue(marks.size == 2)
+        val i = compute(old, marks)
+        assertTrue(i.recurring.isEmpty())
+        assertTrue(i.cancelled.map { it.name }.toSet() == setOf("Spotify", "Escola De Ingles"))
+    }
+
+    @Test fun newChargeBringsItBack() {
+        val i = compute(old + Tx("2026-12-18", 14.90, "Dm *spotify", category = "Music streaming"), marks)
+        assertTrue(i.recurring.map { it.name } == listOf("Spotify"))
+        assertTrue(i.cancelled.map { it.name } == listOf("Escola De Ingles"))
+    }
+
+    @Test fun comesBackWithSingleChargeAndNewPrice() {
+        val raised = compute(old + Tx("2026-12-18", 200.0, "Escola de Ingles", category = "Education"), marks)
+        assertTrue(raised.recurring.any { it.name == "Escola De Ingles" })
+        val alone = compute(listOf(Tx("2026-12-18", 200.0, "Escola de Ingles", category = "Education")), marks)
+        assertTrue(alone.recurring.any { it.name == "Escola De Ingles" })
+    }
+}

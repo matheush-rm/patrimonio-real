@@ -11,8 +11,18 @@ data class CategorySpend(val name: String, val thisMonth: Double, val avgMonthly
  * Assinatura ou conta que se repete no cartão.
  * @param monthly mediana do total por mês (uma cobrança fora do padrão não distorce).
  * @param active false quando a última cobrança já passou de um ciclo mensal (provável cancelamento).
+ * @param key identifica a assinatura entre uma atualização e outra (o texto do banco muda).
+ * @param cancelled marcada por você como cancelada e sem cobrança nova desde então.
  */
-data class Recurring(val name: String, val monthly: Double, val months: Int, val lastCharge: LocalDate, val active: Boolean)
+data class Recurring(
+    val name: String,
+    val monthly: Double,
+    val months: Int,
+    val lastCharge: LocalDate,
+    val active: Boolean,
+    val key: String = name,
+    val cancelled: Boolean = false,
+)
 
 data class BigPurchase(val date: LocalDate, val name: String, val amount: Double, val category: String)
 
@@ -23,7 +33,9 @@ data class Insights(
     val accountByCategory: List<CategorySpend>,
     val topMerchants: List<Pair<String, Double>>,
     val biggestPurchases: List<BigPurchase>,
+    /** Sem as canceladas, que ficam em [cancelled]. */
     val recurring: List<Recurring>,
+    val cancelled: List<Recurring>,
     val dailyPaceNow: Double,
     val dailyPaceAvg: Double?,
     val weekendShare: Double?,
@@ -37,7 +49,8 @@ data class Insights(
  */
 object InsightsCalc {
 
-    fun compute(sync: SyncData, today: LocalDate): Insights {
+    /** @param cancelledSubs ver [LocalState.cancelledSubs]. */
+    fun compute(sync: SyncData, today: LocalDate, cancelledSubs: Map<String, String> = emptyMap()): Insights {
         val month = YearMonth.from(today)
         val windowStart = runCatching { LocalDate.parse(sync.windowStart) }.getOrElse { today.minusMonths(6) }
         val card = sync.cardTxs.mapNotNull { t -> runCatching { t to LocalDate.parse(t.date) }.getOrNull() }
@@ -72,7 +85,7 @@ object InsightsCalc {
         val biggest = thisMonthCard.filter { it.first.amount > 0 }.sortedByDescending { it.first.amount }.take(5)
             .map { BigPurchase(it.second, merchant(it.first.description), it.first.amount, categoryPt(it.first.category)) }
 
-        val recurring = recurring(card, today)
+        val (cancelled, recurring) = recurring(card, today, cancelledSubs).partition { it.cancelled }
 
         val dom = today.dayOfMonth
         val spentNow = thisMonthCard.sumOf { it.first.amount } + expenses.filter { YearMonth.from(it.date) == month }.sumOf { abs(it.flow.amount) }
@@ -97,7 +110,8 @@ object InsightsCalc {
             accountByCategory = accByCat,
             topMerchants = topMerchants,
             biggestPurchases = biggest,
-            recurring = recurring,
+            recurring = recurring.take(12),
+            cancelled = cancelled,
             dailyPaceNow = spentNow / dom,
             dailyPaceAvg = if (pastDays > 0) pastTotal / pastDays else null,
             weekendShare = if (total > 0) weekend / total else null,
@@ -133,8 +147,10 @@ object InsightsCalc {
      * Assinaturas e contas mensais no cartão. Parcelas e IOF ficam de fora: repetem, mas não são assinatura.
      * - Serviço conhecido: basta uma cobrança, com qualquer variação de valor (dólar, troca de plano).
      * - Categoria de assinatura: 2+ meses. Outros lugares: 3+ meses com valor parecido.
+     * - Marcada como cancelada: continua cancelada até aparecer cobrança depois da última conhecida.
+     *   Aí volta com uma cobrança só, mesmo com outro valor ou com o histórico antigo já fora da janela.
      */
-    private fun recurring(card: List<Pair<Tx, LocalDate>>, today: LocalDate): List<Recurring> =
+    private fun recurring(card: List<Pair<Tx, LocalDate>>, today: LocalDate, cancelledSubs: Map<String, String>): List<Recurring> =
         card.filter { (t, _) ->
             t.amount > 0 && t.installmentNumber == null && Ledger.installment(t.description) == null &&
                 !Regex("\\biof\\b").containsMatchIn(t.description.lowercase())
@@ -145,15 +161,19 @@ object InsightsCalc {
                 val known = knownService(latest.first.description)
                 val active = !latest.second.isBefore(today.minusDays(45))
                 val totals = l.groupBy { YearMonth.from(it.second) }.map { (_, m) -> m.sumOf { it.first.amount } }.sorted()
-                if (known == null) {
+                val cancelledAt = cancelledSubs[key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val cancelled = cancelledAt != null && !latest.second.isAfter(cancelledAt)
+                if (known == null && cancelledAt != null) {
+                    if (!active) return@mapNotNull null
+                } else if (known == null) {
                     val subscription = Ledger.cardCategory(latest.first) == Category.SUBSCRIPTIONS
                     val similar = totals.last() <= totals.first() * (if (subscription) 1.6 else 1.3)
                     if (!active || !similar || totals.size < (if (subscription) 2 else 3)) return@mapNotNull null
                 }
                 val mid = totals.size / 2
                 val median = if (totals.size % 2 == 1) totals[mid] else (totals[mid - 1] + totals[mid]) / 2
-                Recurring(known ?: merchant(latest.first.description), median, totals.size, latest.second, active)
-            }.sortedWith(compareByDescending<Recurring> { it.active }.thenByDescending { it.monthly }).take(12)
+                Recurring(known ?: merchant(latest.first.description), median, totals.size, latest.second, active, key, cancelled)
+            }.sortedWith(compareByDescending<Recurring> { it.active }.thenByDescending { it.monthly })
 
     /** Nome do estabelecimento sem número de parcela, cidade e lixo de maquininha. */
     fun merchant(description: String): String =

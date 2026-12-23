@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +99,7 @@ import com.matheus.patrimonio.domain.FinanceView
 import com.matheus.patrimonio.domain.Insights
 import com.matheus.patrimonio.domain.Ledger
 import com.matheus.patrimonio.domain.MonthSummary
+import com.matheus.patrimonio.domain.Recurring
 import com.matheus.patrimonio.domain.Tx
 import com.matheus.patrimonio.ui.Screen
 import com.matheus.patrimonio.ui.StatementPreset
@@ -173,6 +175,7 @@ fun FinanceScreen(
     onToggleHide: () -> Unit,
     onDismissError: () -> Unit,
     onNavigate: (Screen) -> Unit,
+    onCancelSubscription: (Recurring, Boolean) -> Unit,
     preset: StatementPreset? = null,
     onPresetHandled: () -> Unit = {},
 ) {
@@ -186,6 +189,7 @@ fun FinanceScreen(
     var pending by remember { mutableStateOf<StatementPreset?>(null) }
     var catFilter by remember { mutableStateOf<StatementFilter?>(null) }
     var detail by remember { mutableStateOf<Entry?>(null) }
+    var subscription by remember { mutableStateOf<Recurring?>(null) }
 
     fun pick(f: StatementFilter) {
         catFilter = f
@@ -241,7 +245,9 @@ fun FinanceScreen(
                         WhereItComesCard(summary, hide, 3) { pick(StatementFilter(it)) }
                         InOutCard(view, summary, hide, 4)
                         if (summary.biggestExpenses.isNotEmpty()) BiggestCard(summary, hide, 5) { detail = it }
-                        insights?.recurring?.takeIf { it.isNotEmpty() }?.let { RecurringCard(it, hide, 6) }
+                        insights?.takeIf { it.recurring.isNotEmpty() || it.cancelled.isNotEmpty() }?.let {
+                            RecurringCard(it.recurring, it.cancelled, hide, 6) { r -> subscription = r }
+                        }
                     }
                 }
                 Box(Modifier.onGloballyPositioned { statementY = it.positionInParent().y.toInt() }.contentWidth()) {
@@ -262,6 +268,9 @@ fun FinanceScreen(
         }
     }
     detail?.let { e -> EntrySheet(e, hide) { detail = null } }
+    subscription?.let { r ->
+        SubscriptionSheet(r, hide, onCancelled = { onCancelSubscription(r, it); subscription = null }) { subscription = null }
+    }
 }
 
 private fun signColor(v: Double) = if (v >= 0) Positive else Negative
@@ -862,26 +871,68 @@ private fun BiggestCard(s: MonthSummary, hide: Boolean, index: Int, onOpen: (Ent
 // ---------------------------------------------------------------- Recorrentes
 
 @Composable
-private fun RecurringCard(list: List<com.matheus.patrimonio.domain.Recurring>, hide: Boolean, index: Int) {
+private fun RecurringCard(list: List<Recurring>, cancelled: List<Recurring>, hide: Boolean, index: Int, onOpen: (Recurring) -> Unit) {
+    var showCancelled by remember { mutableStateOf(false) }
     SectionCard(
         "Assinaturas e recorrentes", Icons.Filled.Repeat, index = index,
         info = "Assinaturas conhecidas (Claude, ChatGPT, Spotify…) e cobranças que se repetem no cartão com valor parecido.\n" +
             "• Compras parceladas e IOF não entram.\n" +
-            "• Sem cobrança há mais de 45 dias, a assinatura aparece mas não soma no total.",
+            "• Sem cobrança há mais de 45 dias, a assinatura aparece mas não soma no total.\n" +
+            "• Cancelou? Toque nela e marque como cancelada: sai da lista e do total, e volta sozinha se for cobrada de novo.",
     ) {
         Pill("~${Fmt.money(list.filter { it.active }.sumOf { it.monthly }, hide)} por mês", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, leading = "🔁")
         Spacer(Modifier.height(8.dp))
-        list.forEach { r ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                CategoryIcon(Category.SUBSCRIPTIONS, 34.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val months = if (r.months == 1) "em 1 mês" else "em ${r.months} meses"
-                    Text(if (r.active) months else "$months · última em ${Fmt.shortDate(r.lastCharge.toString())}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(Fmt.money(r.monthly, hide), style = MaterialTheme.typography.labelLarge)
+        list.forEach { r -> RecurringRow(r, hide) { onOpen(r) } }
+        if (cancelled.isNotEmpty()) {
+            TextButton(onClick = { showCancelled = !showCancelled }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (showCancelled) "Esconder canceladas" else "Ver canceladas (${cancelled.size})")
             }
+            if (showCancelled) cancelled.forEach { r -> RecurringRow(r, hide) { onOpen(r) } }
+        }
+    }
+}
+
+@Composable
+private fun RecurringRow(r: Recurring, hide: Boolean, onClick: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (r.cancelled) muted else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryIcon(Category.SUBSCRIPTIONS, 34.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
+            val months = if (r.months == 1) "em 1 mês" else "em ${r.months} meses"
+            val last = "última em ${Fmt.shortDate(r.lastCharge.toString())}"
+            val sub = if (r.cancelled) "Cancelada · $last" else if (r.active) months else "$months · $last"
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+        Text(Fmt.money(r.monthly, hide), style = MaterialTheme.typography.labelLarge, color = color)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Detalhes da assinatura e o botão de marcar como cancelada (ou desfazer). */
+@Composable
+private fun SubscriptionSheet(r: Recurring, hide: Boolean, onCancelled: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    InfoSheet(r.name, onDismiss) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                DetailRow("Valor por mês", "~${Fmt.money(r.monthly, hide)}")
+                DetailRow("Última cobrança", r.lastCharge.format(longDate).replaceFirstChar { it.uppercase() }, last = true)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            if (r.cancelled) "Marcada como cancelada: não soma no total. Se for cobrada de novo, volta sozinha para a lista."
+            else "Já cancelou? Ela sai da lista e do total de assinaturas, e volta sozinha se for cobrada de novo. Isso só muda o app: não cancela o serviço.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { onCancelled(!r.cancelled) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (r.cancelled) "Não está cancelada" else "Marcar como cancelada")
         }
     }
 }
