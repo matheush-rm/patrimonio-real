@@ -127,6 +127,13 @@ class CardPaymentsTest {
         assertEquals(2_799.20, b.debt, 0.01)
     }
 
+    @Test fun payingMoreThanOneBillAhead_carriesTheRest() {
+        // 2.300 pagos antes de fechar: quita a de dezembro (2.000) e a aberta (300)
+        val d = dash(7_700.0, listOf(oldPayment, Tx("2026-12-10", 2_300.0, "Pagamento recebido", "c")))
+        assertEquals(0.0, d.cardCommitted, 1e-6)
+        assertEquals(7_700.0, d.realNetWorth, 1e-6)
+    }
+
     @Test fun status_toPayThenPaid() {
         val dec = java.time.YearMonth.of(2026, 12)
         assertEquals(BillStatus.TO_PAY, dash(10_000.0).bills!!.status(dec))

@@ -107,7 +107,7 @@ internal object CardPaymentsCalc {
                     ?: payments.filter { exact && need < total && it.date.isBefore(from) }.maxOfOrNull { it.date }
                 last = ClosedBill(lastDueMonth, lastDue, total, min(paid + total - need, total), left, paidOn)
             }
-            credit = if (exact) 0.0 else max(paid - need, 0.0) + (if (leftover) 0.0 else max(credit - total, 0.0))
+            credit = (if (exact) 0.0 else max(paid - need, 0.0)) + (if (leftover) 0.0 else max(credit - total, 0.0))
         }
         return Settlement(last, credit)
     }
