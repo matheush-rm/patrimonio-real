@@ -479,6 +479,7 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                     }
                 }
             }
+            bills?.let { BillPaymentStatus(it, d.today, hide) }
             Spacer(Modifier.height(16.dp))
         }
         if (modes.size > 1) {
@@ -511,12 +512,15 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                     ) { page ->
                         val b = bills.timeline[page]
                         val cur = bills.currentIndex
+                        val closed = bills.byCard.mapNotNull { it.closed }
                         BillPage(
                             b, hide, seed = 900 + page * 37,
                             title = "Fatura de ${monthName(b.dueMonth)}",
                             onPick = { p -> onPick(p.toFilter("Fatura de ${Fmt.month(b.dueMonth)}")) },
                             badge = when {
-                                page < cur -> "✅" to "fechada"
+                                page == cur - 1 && closed.any { it.remaining > 0.01 } -> "🗓️" to "a pagar"
+                                page == cur - 1 && closed.isNotEmpty() && closed.all { it.settled } -> "✅" to "paga"
+                                page < cur -> "🔒" to "fechada"
                                 page == cur -> dueDay?.let { "🗓️" to "vence ${"%02d".format(it)}/${"%02d".format(b.dueMonth.monthValue)}" } ?: ("🟢" to "aberta")
                                 else -> "🔁" to "parcelas"
                             },

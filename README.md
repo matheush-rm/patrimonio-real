@@ -64,7 +64,7 @@ Não precisa criar aplicação no dashboard da Pluggy. É gratuito para ler os p
 
 | Número | Fórmula |
 |---|---|
-| Patrimônio real | reserva + outras contas − limite usado nos cartões (maior entre limite usado e fatura atual) |
+| Patrimônio real | reserva + outras contas − dívida do cartão (fatura fechada ainda não paga + aberta + parcelas futuras − pagamentos já feitos, ou o saldo devedor do banco, se for maior). Pagar a fatura não muda o patrimônio: sai da conta e da dívida |
 | Rendimento do mês | Σ saldo × taxa mensal. Taxa: seu ajuste em % do CDI › % do CDI informado › rentabilidade do último mês › taxa anual › 100% CDI para caixinhas |
 | Rendido até hoje | rendimento do mês × dia / dias do mês |
 | Crescimento médio | média das variações mensais da reserva (fechamento de cada mês) |

@@ -31,7 +31,6 @@ object SyncService {
             ?: runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
     }
 
-    /** Converte transação de cartão em gasto líquido. Pagamento de fatura não é gasto. */
     /**
      * Converte transação de cartão em gasto. Regra da Pluggy para cartões: amount positivo = compra
      * (aumenta a fatura), negativo = pagamento/estorno. O campo `type` varia por banco, então não uso.
@@ -41,13 +40,7 @@ object SyncService {
         val raw = t.accountAmount ?: return null
         val date = toLocalDate(t.date) ?: return null
         val desc = t.description.orEmpty()
-        val d = desc.lowercase()
-        val cat = t.category.orEmpty().lowercase()
-        val isBillPayment = t.operationType == "PAGAMENTO_FATURA" ||
-            "pagamento recebido" in d || "pagamento de fatura" in d || "pagamento fatura" in d ||
-            "pgto fatura" in d || "credit card payment" in cat ||
-            (raw < 0 && ("pagamento" in d || "pgto" in d))
-        if (isBillPayment) return null
+        if (isBillPayment(t, raw)) return null
         val meta = t.creditCardMetadata
         val total = meta?.totalInstallments?.takeIf { it in 2..48 }
         val number = meta?.installmentNumber?.takeIf { total != null && it in 1..total }
@@ -56,6 +49,21 @@ object SyncService {
             installmentNumber = number,
             totalInstallments = number?.let { total },
         )
+    }
+
+    /** Pagamento de fatura visto no cartão: valor pago, sempre positivo. null se a transação não for pagamento. */
+    fun cardPayment(t: PTransaction, sourceId: String): Tx? {
+        val raw = t.accountAmount?.takeIf { abs(it) > 0.005 && isBillPayment(t, it) } ?: return null
+        val date = toLocalDate(t.date) ?: return null
+        return Tx(date.toString(), abs(raw), t.description.orEmpty(), sourceId, t.category.orEmpty())
+    }
+
+    private fun isBillPayment(t: PTransaction, raw: Double): Boolean {
+        val d = t.description.orEmpty().lowercase()
+        return t.operationType == "PAGAMENTO_FATURA" ||
+            "pagamento recebido" in d || "pagamento de fatura" in d || "pagamento fatura" in d ||
+            "pgto fatura" in d || "credit card payment" in t.category.orEmpty().lowercase() ||
+            (raw < 0 && ("pagamento" in d || "pgto" in d))
     }
 
     private fun bankFlow(t: PTransaction, sourceId: String): Flow? {
@@ -170,6 +178,7 @@ object SyncService {
         val sources = mutableListOf<Source>()
         val cards = mutableListOf<CardInfo>()
         val cardTxs = mutableListOf<Tx>()
+        val cardPayments = mutableListOf<Tx>()
         val flows = mutableListOf<Flow>()
         // Nome do titular para o "Olá" e o avatar: identidade da Pluggy ou, se não vier, o dono de uma conta.
         var ownerName: String? = null
@@ -202,7 +211,9 @@ object SyncService {
                         closeDate = toLocalDate(a.creditData?.balanceCloseDate)?.toString(),
                         dueDate = toLocalDate(a.creditData?.balanceDueDate)?.toString(),
                     )
-                    cardTxs += client.transactions(a.id, windowStart, to).mapNotNull { cardExpense(it, a.id) }
+                    val txs = client.transactions(a.id, windowStart, to)
+                    cardTxs += txs.mapNotNull { cardExpense(it, a.id) }
+                    cardPayments += txs.mapNotNull { cardPayment(it, a.id) }
                 } else {
                     val kind = if (a.subtype == "SAVINGS_ACCOUNT") SourceKind.SAVINGS else SourceKind.CHECKING
                     val name = a.marketingName ?: a.name ?: "Conta"
@@ -253,6 +264,7 @@ object SyncService {
             sources = sources,
             cards = cards,
             cardTxs = cardTxs,
+            cardPayments = cardPayments,
             flows = flows,
             cdiAnnual = cdi.await(),
             warnings = warnings,
@@ -266,7 +278,7 @@ object SyncService {
      * a primeira busca do dia sempre baixa, porque a janela avança e lançamentos com data futura passam a valer.
      */
     internal fun canReuse(previous: SyncData, items: List<ItemRef>, windowStart: LocalDate, today: LocalDate): Boolean =
-        previous.complete &&
+        previous.complete && previous.cardPayments != null &&
             previous.windowStart == windowStart.toString() &&
             toLocalDate(previous.fetchedAt) == today &&
             previous.items.map { it.id } == items.map { it.id }

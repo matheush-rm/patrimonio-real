@@ -86,7 +86,7 @@ object AiPrompt {
             appendLine()
 
             appendLine("## Cartão (o que pesa no patrimônio)")
-            appendLine("- Fatura atual: ${m(d.cardBill)}; comprometido no total (com parcelas futuras): ${m(d.cardCommitted)}")
+            appendLine("- Compras na fatura aberta: ${m(d.cardBill)}; falta pagar agora: ${m(d.cardDue)}; comprometido no total (com parcelas futuras): ${m(d.cardCommitted)}")
             appendLine("- Gasto em ${Fmt.monthYear(month).lowercase()}: ${m(d.spentThisMonth)} até hoje, ${m(d.projectedMonthSpend)} previstos" + (d.avgMonthlySpend?.let { "; média ${m(it)}" } ?: ""))
             appendLine()
 

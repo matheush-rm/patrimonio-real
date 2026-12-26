@@ -139,6 +139,7 @@ fun HomeScreen(
             if (d != null) {
                 // Avisos de "atualização sob demanda indisponível" de versões antigas não aparecem mais
                 ui.local.lastSync?.warnings?.filterNot { "sob demanda" in it }?.forEach { w -> Banner(w, Warning, null) }
+                d.bills?.let { b -> Column(Modifier.contentWidth().padding(horizontal = 16.dp)) { BillPaymentStatus(b, d.today, hide, recentOnly = true) } }
                 CardColumns {
                     ReserveCard(d, hide, 0)
                     SavingsCard(d, hide, 1, onOpenStatement) { onNavigate(Screen.SETTINGS) }
@@ -184,7 +185,8 @@ private fun Header(ui: UiState, d: Dashboard?, hide: Boolean, onToggleHide: () -
                     "Patrimônio real",
                     "O dinheiro que é seu de verdade: tudo que está guardado menos o que o cartão já comprometeu.\n" +
                         "• Reserva + outras contas\n" +
-                        "• Menos o que está comprometido nos cartões (fatura + parcelas futuras)",
+                        "• Menos o que está comprometido nos cartões (faturas a pagar + parcelas futuras)\n" +
+                        "Pagar a fatura não muda este número: sai dinheiro da conta e some a dívida do cartão.",
                     tint = Brand.on,
                 )
             }
@@ -467,7 +469,7 @@ private fun EndOfMonthCard(d: Dashboard, hide: Boolean, index: Int) {
     SectionCard(
         "Até o fim do mês", Icons.Filled.CalendarMonth, index = index,
         info = "Saldo de hoje + rendimento que falta + salário a receber − o que ainda deve sair no cartão e na conta.\n" +
-            "• Pagando só a fatura: parcelas futuras ficam para depois.\n" +
+            "• Pagando só a fatura: desconta a fatura fechada (se ainda não foi paga) e a aberta; parcelas futuras ficam para depois.\n" +
             "• Quitando tudo: desconta também as parcelas futuras.",
     ) {
         Scenario("Pagando só a fatura", d.netWorthBillOnly, d.projectedBillOnlyEom, hide)

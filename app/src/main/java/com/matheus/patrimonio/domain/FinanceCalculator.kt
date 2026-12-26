@@ -55,7 +55,10 @@ data class Dashboard(
     /** Reserva se resgatasse tudo hoje (descontando IR/IOF). */
     val reserveNet: Double,
     val otherCash: Double,
+    /** Compras da fatura aberta. */
     val cardBill: Double,
+    /** Falta pagar agora: fatura fechada ainda não paga + aberta, menos o que já foi pago. */
+    val cardDue: Double,
     val cardCommitted: Double,
     // Rendimento
     val cdiAnnual: Double,
@@ -85,11 +88,11 @@ data class Dashboard(
     // Fim do mês
     val projectedReserveEom: Double,
     val projectedRealNetWorthEom: Double,
-    /** Patrimônio hoje descontando só a fatura atual (sem parcelas futuras). */
+    /** Patrimônio hoje descontando só o que falta das faturas (sem parcelas futuras). */
     val netWorthBillOnly: Double,
-    /** Fim do mês descontando só a fatura atual + gastos que ainda virão no mês. */
+    /** Fim do mês descontando só o que falta das faturas + gastos que ainda virão no mês. */
     val projectedBillOnlyEom: Double,
-    /** Parcelas futuras = comprometido − fatura atual. */
+    /** Parcelas futuras = comprometido − o que falta das faturas. */
     val futureInstallments: Double,
     // Outros
     val goals: List<GoalProjection>,
@@ -251,9 +254,16 @@ object FinanceCalculator {
         val ledger = runCatching { Ledger.build(sync, state, today) }.getOrNull()
         val bankBalance = sync.cards.sumOf { abs(it.billBalance) }
         val cardBill = bills?.current?.total ?: bankBalance
-        // Comprometido = fatura aberta + parcelas já contratadas. Não usa limite − disponível:
+        val cardDue = bills?.due ?: cardBill
+        // O saldo do banco pode ainda ter a fatura que acabou de ser paga: aí ele não vale
+        val bankOwed = bills?.byCard?.sumOf { cb ->
+            val balance = abs(cb.card.billBalance)
+            val oldBill = cb.closed?.let { it.settled && (abs(balance - it.paid) < 1 || abs(balance - it.total) < 1) } ?: false
+            if (oldBill) 0.0 else max(balance - cb.unseenPayments, 0.0)
+        } ?: bankBalance
+        // Comprometido = faturas a pagar + parcelas já contratadas − pagamentos. Não usa limite − disponível:
         // se o limite foi reduzido no app do banco, a parte cortada apareceria como "usada".
-        val cardCommitted = max(bills?.all?.total ?: 0.0, max(bankBalance, cardBill))
+        val cardCommitted = max(bills?.owed ?: 0.0, max(bankOwed, cardDue))
         val realNetWorth = reserve + otherCash - cardCommitted
 
         // ---------- Rendimento ----------
@@ -324,9 +334,9 @@ object FinanceCalculator {
         val cashEom = reserveEom + otherCash + restOfMonth
         // Cenário 1: quitando tudo do cartão (fatura + parcelas futuras)
         val realEom = cashEom - cardCommitted
-        // Cenário 2: pagando só a fatura atual e o que ainda vai gastar no mês
-        val billOnlyEom = cashEom - cardBill
-        val billOnlyToday = reserve + otherCash - cardBill
+        // Cenário 2: pagando só o que falta das faturas e o que ainda vai gastar no mês
+        val billOnlyEom = cashEom - cardDue
+        val billOnlyToday = reserve + otherCash - cardDue
 
         // ---------- Aporte da reserva (compartilhado: 6 meses e metas) ----------
         val contribution = reserveContribution(
@@ -362,6 +372,7 @@ object FinanceCalculator {
             reserveNet = reserveNet,
             otherCash = otherCash,
             cardBill = cardBill,
+            cardDue = cardDue,
             cardCommitted = cardCommitted,
             cdiAnnual = cdi,
             cdiFromBcb = sync.cdiAnnual != null,
@@ -385,7 +396,7 @@ object FinanceCalculator {
             projectedRealNetWorthEom = realEom,
             netWorthBillOnly = billOnlyToday,
             projectedBillOnlyEom = billOnlyEom,
-            futureInstallments = max(cardCommitted - cardBill, 0.0),
+            futureInstallments = max(cardCommitted - cardDue, 0.0),
             goals = goals,
             cardSpendByCategory = CardBillsCalc.spendByCategory(sync.cardTxs, currentMonth),
             cardSpendBySource = sync.cards.map { c ->

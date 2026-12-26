@@ -129,6 +129,8 @@ data class SyncData(
     val sources: List<Source> = emptyList(),
     val cards: List<CardInfo> = emptyList(),
     val cardTxs: List<Tx> = emptyList(),
+    /** Pagamentos de fatura vistos no cartão (valor positivo). null = busca salva por versão antiga, que não guardava. */
+    val cardPayments: List<Tx>? = null,
     val flows: List<Flow> = emptyList(),
     /** CDI anual (%) mais recente do Banco Central, se disponível. */
     val cdiAnnual: Double? = null,

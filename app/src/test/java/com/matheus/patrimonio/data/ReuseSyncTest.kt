@@ -17,6 +17,7 @@ class ReuseSyncTest {
         windowStart = "2026-06-01",
         items = listOf(ItemInfo("a", "Nubank", "UPDATED", "t1"), ItemInfo("b", "Inter", "UPDATED", "t2")),
         complete = true,
+        cardPayments = emptyList(),
     )
     private val a = PItem("a", "UPDATED", lastUpdatedAt = "t1")
     private val b = PItem("b", "UPDATED", lastUpdatedAt = "t2")
@@ -27,6 +28,8 @@ class ReuseSyncTest {
 
     @Test fun downloadsWhenSavedDataDoesNotFit() {
         assertFalse(SyncService.canReuse(saved.copy(complete = false), refs, start, today))
+        // Salva por versão antiga, sem os pagamentos de fatura
+        assertFalse(SyncService.canReuse(saved.copy(cardPayments = null), refs, start, today))
         assertFalse(SyncService.canReuse(saved, refs + ItemRef("c"), start, today))
         assertFalse(SyncService.canReuse(saved, refs, LocalDate.parse("2026-07-01"), today))
         assertFalse(SyncService.canReuse(saved, refs, start, LocalDate.parse("2026-12-23")))

@@ -1,5 +1,8 @@
 package com.matheus.patrimonio.ui.screens
 
+import java.time.LocalDate
+import com.matheus.patrimonio.ui.components.Fmt
+import com.matheus.patrimonio.domain.CardBills
 import com.matheus.patrimonio.domain.PersonName
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -197,5 +200,53 @@ internal fun DetailScaffold(
             Spacer(Modifier.navigationBarsPadding().height(96.dp))
         }
         overlay?.invoke(this)
+    }
+}
+
+/**
+ * Situação da última fatura de cada cartão: paga (quando e quanto) ou quanto falta.
+ * @param recentOnly só avisa de pagamento feito nos últimos 10 dias (Patrimônio).
+ */
+@Composable
+internal fun BillPaymentStatus(bills: CardBills, today: LocalDate, hide: Boolean, recentOnly: Boolean = false) {
+    bills.byCard.forEach { cb ->
+        val c = cb.closed
+        val name = if (bills.byCard.size > 1) "Fatura ${cb.card.institution}" else "Fatura"
+        if (c != null) {
+            val month = Fmt.monthYear(c.dueMonth).substringBefore(" ").lowercase()
+            val paidOn = c.paidOn
+            when {
+                c.settled && paidOn != null -> if (!recentOnly || !paidOn.isBefore(today.minusDays(10))) {
+                    StatusLine(
+                        "✅", "$name de $month paga",
+                        "${Fmt.money(c.paid, hide)} em ${Fmt.shortDate(paidOn.toString())}. Saiu da conta e da dívida do cartão, então o patrimônio não muda.",
+                    )
+                }
+                c.remaining > 0.01 -> StatusLine(
+                    "🗓️", "$name de $month a pagar",
+                    (if (c.paid > 0.01) "Falta ${Fmt.money(c.remaining, hide)} de ${Fmt.money(c.total, hide)}" else Fmt.money(c.remaining, hide)) +
+                        (c.dueDate?.let { ", vence ${Fmt.shortDate(it.toString())}" } ?: "") + ". Já descontada do patrimônio.",
+                )
+            }
+        }
+        if (cb.prepaid > 0.5) StatusLine("✅", "$name aberta: pagamento adiantado", "${Fmt.money(cb.prepaid, hide)} já abatidos da dívida do cartão.")
+    }
+}
+
+@Composable
+private fun StatusLine(emoji: String, title: String, detail: String) {
+    Surface(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(emoji, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }

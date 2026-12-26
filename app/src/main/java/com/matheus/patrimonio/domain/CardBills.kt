@@ -31,7 +31,16 @@ data class CardBill(
     val closeDate: LocalDate?,
     val dueDate: LocalDate?,
     val bill: Bill,
-)
+    /** Última fatura fechada (null se não houve). */
+    val closed: ClosedBill? = null,
+    /** Já pago adiantado: abate a fatura aberta e, se sobrar, as parcelas futuras. */
+    val prepaid: Double = 0.0,
+    /** Pago pela conta nos últimos dias, mas ainda não visto no cartão: o saldo do banco pode estar velho. */
+    val unseenPayments: Double = 0.0,
+) {
+    /** Falta pagar agora: o resto da fatura fechada + a aberta, menos o que já foi adiantado. */
+    val due: Double get() = (closed?.remaining ?: 0.0) + max(bill.total - prepaid, 0.0)
+}
 
 data class CardBills(
     /** Fatura aberta, somando os cartões. */
@@ -48,6 +57,12 @@ data class CardBills(
     /** Passadas + aberta + próximas, para navegar mês a mês. A aberta fica em [currentIndex]. */
     val timeline: List<Bill> get() = past + months
     val currentIndex: Int get() = past.size
+
+    /** Falta pagar agora, sem as parcelas futuras. */
+    val due: Double get() = byCard.sumOf { it.due }
+
+    /** Dívida total: o que falta das faturas + parcelas futuras, já sem os pagamentos feitos. */
+    val owed: Double get() = max(all.total + byCard.sumOf { (it.closed?.remaining ?: 0.0) - it.prepaid }, due)
 
     /** Tudo o que ainda vai cair nas faturas: a aberta mais as parcelas futuras, por categoria. */
     val all: Bill
@@ -96,6 +111,11 @@ object CardBillsCalc {
         // Fatura passada só entra se todos os cartões têm compras desde antes dela começar (senão viria pela metade)
         val pastCovered = BooleanArray(PAST + 1) { true }
         var firstDue: YearMonth? = null
+        val windowStart = runCatching { LocalDate.parse(sync.windowStart) }.getOrNull()
+        // Por cartão: faturas fechadas, parcelas futuras e como ligar pagamentos a elas
+        val closedByCard = mutableMapOf<String, List<Pair<YearMonth, Double>>>()
+        val futureByCard = mutableMapOf<String, Double>()
+        val settlers = mutableMapOf<String, (List<CardPaymentsCalc.Payment>) -> CardPaymentsCalc.Settlement>()
 
         for (card in sync.cards) {
             val close = card.closeDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -151,6 +171,24 @@ object CardBillsCalc {
                 // Estornos/créditos soltos (categoria só com saldo negativo)
                 bill = Bill(dueMonth, total, now, total - now.sumOf { it.amount }),
             )
+            fun totalOf(ym: YearMonth) = max(bills[ym].orEmpty().values.sumOf { it.amount }, 0.0)
+            // A primeira fatura da janela vem pela metade, então começa na seguinte
+            val firstFull = windowStart?.let { closeMonthOf(it, closeDay).plusMonths(1) } ?: current
+            val closed = (PAST downTo 1).map { current.minusMonths(it.toLong()) }
+                .filter { !it.isBefore(firstFull) }.map { it to totalOf(it) }
+            closedByCard[card.sourceId] = closed
+            futureByCard[card.sourceId] = (1..HORIZON).sumOf { totalOf(current.plusMonths(it.toLong())) }
+            settlers[card.sourceId] = { payments ->
+                val lastDueMonth = dueMonth.minusMonths(1)
+                CardPaymentsCalc.settle(
+                    closed, payments,
+                    // Sem dia de fechamento, a fatura é o mês civil: fecha na virada
+                    closeDateOf = { ym -> if (closeDay == null) ym.plusMonths(1).atDay(1) else ym.atDay(min(closeDay, ym.lengthOfMonth())) },
+                    lastDue = due?.let { lastDueMonth.atDay(min(it.dayOfMonth, lastDueMonth.lengthOfMonth())) },
+                    lastDueMonth = lastDueMonth,
+                    today = today,
+                )
+            }
             for (k in 1..HORIZON) {
                 bills[current.plusMonths(k.toLong())]?.forEach { (c, v) ->
                     upcomingByOffset[k].getOrPut(c) { Acc() }.add(v.amount, v.txs)
@@ -162,6 +200,19 @@ object CardBillsCalc {
                 if (firstClose == null || !ym.isAfter(firstClose)) pastCovered[k] = false
                 bills[ym]?.forEach { (c, v) -> pastByOffset[k].getOrPut(c) { Acc() }.add(v.amount, v.txs) }
             }
+        }
+
+        val payments = CardPaymentsCalc.byCard(sync, closedByCard.mapValues { it.value.lastOrNull()?.second ?: 0.0 }, today)
+        for (i in byCard.indices) {
+            val cb = byCard[i]
+            val id = cb.card.sourceId
+            val mine = payments[id].orEmpty()
+            val s = settlers.getValue(id)(mine)
+            byCard[i] = cb.copy(
+                closed = s.closed,
+                prepaid = min(s.credit, cb.bill.total + futureByCard.getValue(id)),
+                unseenPayments = mine.filter { !it.onCard && !it.date.isBefore(today.minusDays(10)) }.sumOf { it.amount },
+            )
         }
 
         val due0 = firstDue!!
