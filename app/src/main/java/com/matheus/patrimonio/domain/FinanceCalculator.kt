@@ -55,7 +55,7 @@ data class Dashboard(
     /** Reserva se resgatasse tudo hoje (descontando IR/IOF). */
     val reserveNet: Double,
     val otherCash: Double,
-    /** Compras da fatura aberta. */
+    /** Compras das faturas do mês de vencimento atual. */
     val cardBill: Double,
     /** Falta pagar agora: fatura fechada ainda não paga + aberta, menos o que já foi pago. */
     val cardDue: Double,
@@ -112,6 +112,10 @@ data class Dashboard(
 object FinanceCalculator {
 
     fun monthlyFromAnnual(annualPct: Double): Double = (1 + annualPct / 100.0).pow(1.0 / 12.0) - 1
+
+    /** Dias de fechamento informados pelo usuário (id do cartão → dia). */
+    fun closingDays(prefs: Map<String, SourcePref>): Map<String, Int> =
+        prefs.mapNotNull { (id, p) -> p.closingDay?.let { id to it } }.toMap()
 
     fun isInReserve(s: Source, pref: SourcePref?): Boolean =
         s.kind != SourceKind.CREDIT_CARD && (pref?.includeInReserve ?: true)
@@ -249,21 +253,15 @@ object FinanceCalculator {
 
         // ---------- Cartão ----------
         // Fatura aberta somando as compras dela; o saldo do cartão no banco pode ser o limite usado inteiro
-        val bills = CardBillsCalc.compute(sync, today)
+        val bills = CardBillsCalc.compute(sync, today, closingDays(prefs))
         // Extrato categorizado: base única para os gastos do mês no cartão e na conta (igual a Finanças)
         val ledger = runCatching { Ledger.build(sync, state, today) }.getOrNull()
         val bankBalance = sync.cards.sumOf { abs(it.billBalance) }
         val cardBill = bills?.current?.total ?: bankBalance
         val cardDue = bills?.due ?: cardBill
-        // O saldo do banco pode ainda ter a fatura que acabou de ser paga: aí ele não vale
-        val bankOwed = bills?.byCard?.sumOf { cb ->
-            val balance = abs(cb.card.billBalance)
-            val oldBill = cb.closed?.let { it.settled && (abs(balance - it.paid) < 1 || abs(balance - it.total) < 1) } ?: false
-            if (oldBill) 0.0 else max(balance - cb.unseenPayments, 0.0)
-        } ?: bankBalance
-        // Comprometido = faturas a pagar + parcelas já contratadas − pagamentos. Não usa limite − disponível:
-        // se o limite foi reduzido no app do banco, a parte cortada apareceria como "usada".
-        val cardCommitted = max(bills?.owed ?: 0.0, max(bankOwed, cardDue))
+        // Comprometido, cartão por cartão: o saldo do banco ou, se ele não serve, a soma das compras (ver CardBill.debt).
+        // Não usa limite − disponível: se o limite foi reduzido no app do banco, a parte cortada apareceria como "usada".
+        val cardCommitted = bills?.debt ?: bankBalance
         val realNetWorth = reserve + otherCash - cardCommitted
 
         // ---------- Rendimento ----------

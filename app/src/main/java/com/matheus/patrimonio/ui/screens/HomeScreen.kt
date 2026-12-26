@@ -139,7 +139,6 @@ fun HomeScreen(
             if (d != null) {
                 // Avisos de "atualização sob demanda indisponível" de versões antigas não aparecem mais
                 ui.local.lastSync?.warnings?.filterNot { "sob demanda" in it }?.forEach { w -> Banner(w, Warning, null) }
-                d.bills?.let { b -> Column(Modifier.contentWidth().padding(horizontal = 16.dp)) { BillPaymentStatus(b, d.today, hide, recentOnly = true) } }
                 CardColumns {
                     ReserveCard(d, hide, 0)
                     SavingsCard(d, hide, 1, onOpenStatement) { onNavigate(Screen.SETTINGS) }

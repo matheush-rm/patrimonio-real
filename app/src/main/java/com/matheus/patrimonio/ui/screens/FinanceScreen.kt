@@ -87,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.Bill
+import com.matheus.patrimonio.domain.BillStatus
 import com.matheus.patrimonio.domain.BillPart
 import com.matheus.patrimonio.domain.CardBills
 import com.matheus.patrimonio.domain.Category
@@ -461,7 +462,6 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
     // Abre na fatura atual; as anteriores ficam à esquerda
     val pager = rememberPagerState(initialPage = bills?.currentIndex ?: 0) { bills?.timeline?.size ?: 0 }
     val scope = rememberCoroutineScope()
-    val dueDay = bills?.byCard?.singleOrNull()?.dueDate?.dayOfMonth
 
     SectionCard(
         "Cartão de crédito", Icons.Filled.CreditCard, index = index,
@@ -475,11 +475,11 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
             if (d.cards.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     d.cards.forEach { c ->
-                        Pill("${c.institution} · fecha ${Fmt.shortDate(c.closeDate)} · vence ${Fmt.shortDate(c.dueDate)}", MaterialTheme.colorScheme.onSurfaceVariant)
+                        val cb = bills?.byCard?.firstOrNull { it.card.sourceId == c.sourceId }
+                        Pill("${c.institution} · fecha ${Fmt.shortDate(cb?.closeDate?.toString() ?: c.closeDate)} · vence ${Fmt.shortDate(cb?.dueDate?.toString() ?: c.dueDate)}", MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            bills?.let { BillPaymentStatus(it, d.today, hide) }
             Spacer(Modifier.height(16.dp))
         }
         if (modes.size > 1) {
@@ -511,18 +511,16 @@ private fun CreditCardCard(bills: CardBills?, d: Dashboard?, hide: Boolean, inde
                         modifier = Modifier.fillMaxWidth().animateContentSize(),
                     ) { page ->
                         val b = bills.timeline[page]
-                        val cur = bills.currentIndex
-                        val closed = bills.byCard.mapNotNull { it.closed }
                         BillPage(
                             b, hide, seed = 900 + page * 37,
                             title = "Fatura de ${monthName(b.dueMonth)}",
                             onPick = { p -> onPick(p.toFilter("Fatura de ${Fmt.month(b.dueMonth)}")) },
-                            badge = when {
-                                page == cur - 1 && closed.any { it.remaining > 0.01 } -> "🗓️" to "a pagar"
-                                page == cur - 1 && closed.isNotEmpty() && closed.all { it.settled } -> "✅" to "paga"
-                                page < cur -> "🔒" to "fechada"
-                                page == cur -> dueDay?.let { "🗓️" to "vence ${"%02d".format(it)}/${"%02d".format(b.dueMonth.monthValue)}" } ?: ("🟢" to "aberta")
-                                else -> "🔁" to "parcelas"
+                            badge = when (bills.status(b.dueMonth)) {
+                                BillStatus.PAID -> "✅" to "paga"
+                                BillStatus.TO_PAY -> "🗓️" to "a pagar"
+                                BillStatus.OPEN -> "🟢" to "aberta"
+                                BillStatus.CLOSED -> "🔒" to "fechada"
+                                BillStatus.FUTURE -> "🔁" to "parcelas"
                             },
                         )
                     }
@@ -983,7 +981,7 @@ private fun StatementCard(
     val allMonths = q.isNotEmpty() || txs != null
     val filtered = view.entries.filter { e ->
         (allMonths || YearMonth.from(e.date) == month) &&
-            (showNeutral || e.counts || cat == e.category) &&
+            (showNeutral || e.counts || e.category == Category.CARD_BILL || cat == e.category) &&
             (if (txs != null) e.tx in txs else (cat == null || e.category == cat) && (preset == null || preset.matches(e))) &&
             when (kind) { Kind.ALL -> true; Kind.IN -> e.amount > 0; Kind.OUT -> e.amount < 0 } &&
             (q.isEmpty() || q in e.title.lowercase() || q in e.rawDescription.lowercase() || q in e.category.label.lowercase())
@@ -993,7 +991,8 @@ private fun StatementCard(
         "Extrato", Icons.Filled.Receipt, index = index,
         info = "Todas as entradas e saídas: compras do cartão e movimentações das contas, já com categoria.\n" +
             "• A busca procura em todos os meses.\n" +
-            "• Pagamentos de fatura e transferências entre suas contas ficam escondidos; ligue \"Entre contas\" para ver.",
+            "• Pagamento de fatura aparece como saída, mas não soma nos gastos: as compras já foram contadas.\n" +
+            "• Transferências entre suas contas ficam escondidas; ligue \"Entre contas\" para ver.",
     ) {
         SegmentedTabs(Kind.entries, kind, { it.label }) { kind = it }
         Spacer(Modifier.height(10.dp))
@@ -1062,7 +1061,8 @@ private fun StatementCard(
 
 @Composable
 private fun EntryRow(e: Entry, hide: Boolean, showDate: Boolean = false, onClick: () -> Unit) {
-    val neutral = !e.counts
+    // Pagamento de fatura é saída da conta, mesmo sem somar nos gastos
+    val neutral = !e.counts && e.category != Category.CARD_BILL
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1108,6 +1108,7 @@ private fun whereLabel(e: Entry): String {
 private fun EntrySheet(e: Entry, hide: Boolean, onDismiss: () -> Unit) {
     val st = styleOf(e.category)
     val kindLabel = when {
+        e.category == Category.CARD_BILL -> "Saída"
         !e.counts -> "Entre contas"
         e.amount > 0 -> if (e.category.type == CategoryType.EXPENSE) "Estorno" else "Entrada"
         else -> "Saída"
@@ -1121,7 +1122,7 @@ private fun EntrySheet(e: Entry, hide: Boolean, onDismiss: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         Fmt.signed(e.amount, hide), style = MoneyMid, maxLines = 1,
-                        color = if (!e.counts) MaterialTheme.colorScheme.onSurfaceVariant else if (e.amount > 0) Positive else MaterialTheme.colorScheme.onSurface,
+                        color = if (!e.counts && e.category != Category.CARD_BILL) MaterialTheme.colorScheme.onSurfaceVariant else if (e.amount > 0) Positive else MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

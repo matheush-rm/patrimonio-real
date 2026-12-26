@@ -99,7 +99,7 @@ class FinanceCalculatorTest {
         val sync = SyncData(
             fetchedAt = "x", windowStart = "2026-06-01",
             sources = listOf(Source("cx", "nu", "Nubank", "Caixinha", SourceKind.INVESTMENT, 10_000.0)),
-            cards = listOf(CardInfo("cc", "Nubank", "Cartão", creditLimit = 20_000.0, available = 3_000.0, billBalance = 1_400.0)),
+            cards = listOf(CardInfo("cc", "Nubank", "Cartão", creditLimit = 20_000.0, available = 3_000.0, billBalance = 2_000.0)),
             cardTxs = listOf(
                 Tx("2026-12-02", 800.0, "Mercado", "cc"),
                 Tx("2026-12-05", 600.0, "Loja", "cc", installmentNumber = 1, totalInstallments = 2),

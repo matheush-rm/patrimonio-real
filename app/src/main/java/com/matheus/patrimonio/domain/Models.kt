@@ -26,6 +26,8 @@ data class SourcePref(
     val includeInReserve: Boolean? = null,
     /** Sobrescreve o rendimento: % do CDI (ex.: 100.0). */
     val cdiPercent: Double? = null,
+    /** Cartão: dia do fechamento da fatura, para quando o banco não informa. */
+    val closingDay: Int? = null,
 )
 
 @Serializable

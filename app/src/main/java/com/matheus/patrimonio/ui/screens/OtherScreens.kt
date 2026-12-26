@@ -508,11 +508,16 @@ private fun GroupTile(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boole
         else -> Icons.Filled.AccountBalanceWallet
     }
     val multi = g.members.size > 1
+    // Cartão sem data de fechamento vinda do banco: o usuário informa o dia
+    val cardId = g.members.firstOrNull()?.source?.id?.takeIf { id ->
+        isCard && ui.local.lastSync?.cards?.any { it.sourceId == id && it.closeDate == null } == true
+    }
+    val closingDay = cardId?.let { ui.local.sourcePrefs[it]?.closingDay }
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.animateContentSize()) {
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable(enabled = !isCard) { open = !open }
+                    .clickable(enabled = !isCard || cardId != null) { open = !open }
                     .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -526,6 +531,7 @@ private fun GroupTile(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boole
                     Text(g.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val sub = buildList {
                         if (multi) add("${g.members.size} aplicações")
+                        if (cardId != null) add(closingDay?.let { "fecha dia $it" } ?: "toque e informe o dia de fechamento")
                         g.cdiPercent?.let { add("$it% do CDI") }
                         if (!isCard && g.cdiPercent == null) g.members.firstOrNull()?.let { if (it.monthlyRate > 0) add("${Fmt.pct(it.monthlyRate)} a.m.") }
                         if (!isCard && g.inReserveCount in 1 until g.members.size) add("${g.inReserveCount} na reserva")
@@ -543,6 +549,19 @@ private fun GroupTile(g: SourceGroup, ui: UiState, vm: AppViewModel, hide: Boole
                         onCheckedChange = { on -> g.members.forEach { vm.setSourcePref(it.source.id, include = on) } },
                     )
                 }
+            }
+            if (open && cardId != null) {
+                var day by remember(cardId) { mutableStateOf(closingDay?.toString().orEmpty()) }
+                OutlinedTextField(
+                    day,
+                    { t ->
+                        day = t.filter { it.isDigit() }.take(2)
+                        vm.setClosingDay(cardId, day.toIntOrNull()?.takeIf { it in 1..31 })
+                    },
+                    label = { Text("Dia do fechamento da fatura") }, singleLine = true, shape = FieldShape,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                )
             }
             if (open && !isCard) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {

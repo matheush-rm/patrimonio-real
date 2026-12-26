@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.matheus.patrimonio.domain.AiPrompt
 import com.matheus.patrimonio.domain.AiTopic
 import com.matheus.patrimonio.domain.CardBillsCalc
+import com.matheus.patrimonio.domain.FinanceCalculator
 import com.matheus.patrimonio.domain.InsightsCalc
 import com.matheus.patrimonio.domain.Ledger
 import com.matheus.patrimonio.domain.ZONE
@@ -58,7 +59,7 @@ fun MainTabs(ui: UiState, vm: AppViewModel) {
     val insights = remember(sync, today, cancelledSubs) {
         sync?.let { runCatching { InsightsCalc.compute(it, today, cancelledSubs) }.getOrNull() }
     }
-    val bills = ui.dashboard?.bills ?: remember(sync, today) { sync?.let { runCatching { CardBillsCalc.compute(it, today) }.getOrNull() } }
+    val bills = ui.dashboard?.bills ?: remember(sync, today, ui.local.sourcePrefs) { sync?.let { runCatching { CardBillsCalc.compute(it, today, FinanceCalculator.closingDays(ui.local.sourcePrefs)) }.getOrNull() } }
     // Mês escolhido em Finanças; vale também para o que a IA de finanças recebe
     var monthIso by rememberSaveable { mutableStateOf<String?>(null) }
     val month = monthIso?.let { runCatching { YearMonth.parse(it) }.getOrNull() }

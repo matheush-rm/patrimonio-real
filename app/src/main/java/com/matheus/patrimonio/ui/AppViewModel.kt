@@ -261,6 +261,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         st.copy(sourcePrefs = st.sourcePrefs + (id to next))
     }
 
+    /** Dia do fechamento da fatura de um cartão; null = não informado. */
+    fun setClosingDay(id: String, day: Int?) = mutate { st ->
+        st.copy(sourcePrefs = st.sourcePrefs + (id to (st.sourcePrefs[id] ?: SourcePref()).copy(closingDay = day)))
+    }
+
     fun addGoal(name: String, target: Double) = mutate {
         it.copy(goals = it.goals + Goal(UUID.randomUUID().toString(), name.trim().ifBlank { "Meta" }, target))
     }

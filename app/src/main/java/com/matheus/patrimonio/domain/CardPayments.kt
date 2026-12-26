@@ -31,8 +31,7 @@ internal object CardPaymentsCalc {
     /** Dias para o pagamento feito perto do vencimento aparecer no extrato. */
     private const val GRACE_DAYS = 5L
 
-    /** Pagamento de um cartão. [onCard] = já apareceu no cartão (senão, só saiu da conta). */
-    data class Payment(val date: LocalDate, val amount: Double, val onCard: Boolean)
+    data class Payment(val date: LocalDate, val amount: Double)
 
     /** @param credit pago além da fatura fechada: abate a fatura aberta e as parcelas futuras. */
     data class Settlement(val closed: ClosedBill?, val credit: Double)
@@ -48,7 +47,7 @@ internal object CardPaymentsCalc {
         val out = mutableMapOf<String, MutableList<Payment>>()
         val onCard = sync.cardPayments.orEmpty().mapNotNull { t ->
             val d = runCatching { LocalDate.parse(t.date) }.getOrNull()?.takeIf { !it.isAfter(today) } ?: return@mapNotNull null
-            out.getOrPut(t.sourceId) { mutableListOf() } += Payment(d, t.amount, onCard = true)
+            out.getOrPut(t.sourceId) { mutableListOf() } += Payment(d, t.amount)
             d to t.amount
         }.toMutableList()
 
@@ -65,7 +64,7 @@ internal object CardPaymentsCalc {
             val card = sync.cards.filter { it.institution == bank }.minByOrNull(::distance)
                 ?: sync.cards.filter { near(amount, closedTotals[it.sourceId] ?: 0.0) }.minByOrNull(::distance)
                 ?: continue
-            out.getOrPut(card.sourceId) { mutableListOf() } += Payment(cf.date, amount, onCard = false)
+            out.getOrPut(card.sourceId) { mutableListOf() } += Payment(cf.date, amount)
         }
         return out
     }
@@ -91,8 +90,10 @@ internal object CardPaymentsCalc {
             val window = payments.filter { !it.date.isBefore(from) && it.date.isBefore(to) }
             val paid = window.sumOf { it.amount }
             val withCredit = max(total - credit, 0.0)
-            // Pagou o valor cheio: o adiantamento anterior era só diferença de cálculo, não acumula
-            val need = if (abs(paid - total) <= abs(paid - withCredit)) total else withCredit
+            // Sobra pequena e fatura paga cheia: era só diferença de cálculo, não acumula. Sobra grande é adiantamento
+            // de verdade, mesmo com pagamentos iguais todo mês (parcela fixa paga sempre antes de fechar).
+            val leftover = credit < total * 0.25 && abs(paid - total) <= abs(paid - withCredit)
+            val need = if (leftover) total else withCredit
             val exact = abs(paid - need) <= total * TOLERANCE
             if (i == closed.lastIndex && total > 0.5) {
                 val limit = when {
@@ -106,7 +107,7 @@ internal object CardPaymentsCalc {
                     ?: payments.filter { exact && need < total && it.date.isBefore(from) }.maxOfOrNull { it.date }
                 last = ClosedBill(lastDueMonth, lastDue, total, min(paid + total - need, total), left, paidOn)
             }
-            credit = if (exact) 0.0 else max(paid - need, 0.0) + (if (need == total) 0.0 else max(credit - total, 0.0))
+            credit = if (exact) 0.0 else max(paid - need, 0.0) + (if (leftover) 0.0 else max(credit - total, 0.0))
         }
         return Settlement(last, credit)
     }

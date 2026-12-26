@@ -23,7 +23,7 @@ O app tem duas abas, trocadas pelo **menu flutuante** embaixo (com o botão da I
   - **Entradas x saídas** mês a mês, **maiores gastos** e **assinaturas/recorrentes** (toque numa para marcar como cancelada: sai do total e volta sozinha se for cobrada de novo).
   - **Extrato** geral de cartão + conta: busca (em todos os meses), filtros e detalhes de cada item.
 
-Pagamento de fatura e transferências entre suas contas/caixinhas não contam como gasto nem entrada (as compras do cartão já entram uma a uma); dá para vê-las no extrato com o filtro "Entre contas".
+Pagamento de fatura e transferências entre suas contas/caixinhas não contam como gasto nem entrada (as compras do cartão já entram uma a uma); no extrato, o pagamento de fatura aparece como saída, e as transferências, com o filtro "Entre contas".
 
 **IA por aba**: o botão ✨ monta um texto com os números da aba aberta para colar na IA que você quiser. No Patrimônio ela é especialista em reserva, rendimentos e metas; em Finanças, em orçamento e gastos do mês escolhido. Pix e boletos vão só como categoria, nunca com nomes de pessoas.
 
@@ -64,7 +64,7 @@ Não precisa criar aplicação no dashboard da Pluggy. É gratuito para ler os p
 
 | Número | Fórmula |
 |---|---|
-| Patrimônio real | reserva + outras contas − dívida do cartão (fatura fechada ainda não paga + aberta + parcelas futuras − pagamentos já feitos, ou o saldo devedor do banco, se for maior). Pagar a fatura não muda o patrimônio: sai da conta e da dívida |
+| Patrimônio real | reserva + outras contas − dívida de cada cartão (o saldo devedor do banco; se vier zerado ou ainda com a fatura recém-paga, faturas não pagas + parcelas futuras, somadas pelas compras). Pagar a fatura não muda o patrimônio: sai da conta e da dívida |
 | Rendimento do mês | Σ saldo × taxa mensal. Taxa: seu ajuste em % do CDI › % do CDI informado › rentabilidade do último mês › taxa anual › 100% CDI para caixinhas |
 | Rendido até hoje | rendimento do mês × dia / dias do mês |
 | Crescimento médio | média das variações mensais da reserva (fechamento de cada mês) |
@@ -76,7 +76,7 @@ Não precisa criar aplicação no dashboard da Pluggy. É gratuito para ler os p
 | Reserva em 6 meses | R(k+1) = R(k)·(1+r) + C |
 | Tempo até a meta | n = ln((G·r + C)/(R·r + C)) / ln(1+r), a mesma conta resolvida para n |
 
-Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cada caixinha/porquinho (ex.: 100% do CDI).
+Em **Contas** você escolhe o que entra na reserva e corrige o rendimento de cada caixinha/porquinho (ex.: 100% do CDI). Se o banco não informar o fechamento do cartão, toque nele e digite o dia.
 
 ## Versão web (iPhone)
 

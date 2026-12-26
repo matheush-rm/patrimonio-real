@@ -65,6 +65,75 @@ class CardPaymentsTest {
         assertEquals(7_700.0, dash(8_000.0, listOf(oldPayment, paidOnCard), bank = 2_000.0).realNetWorth, 1e-6)
     }
 
+    /** Caso real: a Pluggy não manda os fechamentos (28 e 24), o saldo do Inter vem zerado e as duas faturas foram pagas antes de fechar. */
+    private fun real(prefs: Map<String, SourcePref>) = FinanceCalculator.compute(
+        SyncData(
+            fetchedAt = "", windowStart = "2026-06-01",
+            sources = listOf(
+                Source("a", "i", "Nubank", "Conta", SourceKind.CHECKING, 10_000.0),
+                Source("nu", "i", "Nubank", "platinum", SourceKind.CREDIT_CARD, 1_003.53),
+                Source("in", "j", "Inter", "GOLD", SourceKind.CREDIT_CARD, 0.0),
+            ),
+            cards = listOf(
+                CardInfo("nu", "Nubank", "platinum", billBalance = 1_003.53, dueDate = "2026-12-07"),
+                CardInfo("in", "Inter", "GOLD", billBalance = 0.0, dueDate = "2027-01-01"),
+            ),
+            cardTxs = listOf(
+                Tx("2026-11-10", 1_028.08, "Mercado", "nu"),
+                Tx("2026-12-10", 1_724.0, "Mercado", "nu"),
+                Tx("2026-11-10", 349.90, "Loja", "in", installmentNumber = 1, totalInstallments = 10),
+                Tx("2026-12-10", 349.90, "Loja", "in", installmentNumber = 2, totalInstallments = 10),
+            ),
+            cardPayments = listOf(
+                Tx("2026-12-07", 1_028.08, "Pagamento recebido", "nu"),
+                Tx("2026-12-24", 1_700.0, "Pagamento recebido", "nu"),
+                Tx("2026-11-22", 349.90, "Pagamento fatura", "in"),
+                Tx("2026-12-22", 349.90, "Pagamento fatura", "in"),
+            ),
+            cdiAnnual = 10.0,
+        ),
+        LocalState(sourcePrefs = prefs), today,
+    )
+
+    @Test fun realCase_matchesTheBanks() {
+        val d = real(mapOf("nu" to SourcePref(closingDay = 28), "in" to SourcePref(closingDay = 24)))
+        assertEquals(3_802.73, d.cardCommitted, 0.01) // 1.003,53 + 8 × 349,90
+        assertEquals(10_000 - 3_802.73, d.realNetWorth, 0.01)
+        val bills = d.bills!!
+        // As duas vencem em janeiro e estão pagas; em fevereiro só resta a parcela
+        assertEquals(java.time.YearMonth.of(2027, 1), bills.current.dueMonth)
+        assertEquals(1_724.0 + 349.90, bills.current.total, 0.01)
+        assertEquals(BillStatus.PAID, bills.status(bills.current.dueMonth))
+        assertEquals(349.90, bills.upcoming.first().total, 0.01)
+        assertEquals(8, bills.upcoming.size)
+        assertEquals(24.0, bills.byCard.first().due, 0.01)
+    }
+
+    @Test fun bankBalanceWins_evenWithoutClosingDay() {
+        val d = real(emptyMap())
+        assertEquals(1_003.53, d.bills!!.byCard.first { it.card.sourceId == "nu" }.debt, 0.01)
+    }
+
+    @Test fun installmentNotPostedYet_stillBelongsToTheClosedBill() {
+        val inter = CardInfo("in", "Inter", "GOLD", dueDate = "2027-01-01")
+        val b = CardBillsCalc.compute(
+            SyncData(
+                fetchedAt = "", windowStart = "2026-06-01", cards = listOf(inter),
+                cardTxs = listOf(Tx("2026-11-10", 349.90, "Loja", "in", installmentNumber = 1, totalInstallments = 10)),
+                cardPayments = listOf(Tx("2026-11-22", 349.90, "Pagamento", "in"), Tx("2026-12-22", 349.90, "Pagamento", "in")),
+            ),
+            today, mapOf("in" to 24),
+        )!!
+        assertEquals(2_799.20, b.debt, 0.01)
+    }
+
+    @Test fun status_toPayThenPaid() {
+        val dec = java.time.YearMonth.of(2026, 12)
+        assertEquals(BillStatus.TO_PAY, dash(10_000.0).bills!!.status(dec))
+        assertEquals(BillStatus.PAID, dash(8_000.0, listOf(oldPayment, paidOnCard)).bills!!.status(dec))
+        assertEquals(BillStatus.CLOSED, dash(8_000.0, emptyList(), day = LocalDate.of(2026, 12, 28)).bills!!.status(dec))
+    }
+
     @Test fun partialPayment_leavesTheRest() {
         val d = dash(9_500.0, listOf(oldPayment, paidOnCard.copy(amount = 500.0)))
         assertEquals(1_500.0, d.closed().remaining, 1e-6)
