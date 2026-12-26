@@ -61,8 +61,9 @@ class CardPaymentsTest {
         assertEquals(7_700.0, d.realNetWorth, 1e-6)
     }
 
-    @Test fun bankStillShowingThePaidBill_isIgnored() {
-        assertEquals(7_700.0, dash(8_000.0, listOf(oldPayment, paidOnCard), bank = 2_000.0).realNetWorth, 1e-6)
+    @Test fun paymentAlreadyOnCard_butBalanceStillOld() {
+        // O pagamento já aparece no cartão, mas o saldo do banco ainda é o de antes (2.300)
+        assertEquals(7_700.0, dash(8_000.0, listOf(oldPayment, paidOnCard), bank = 2_300.0).realNetWorth, 1e-6)
     }
 
     /** Caso real: a Pluggy não manda os fechamentos (28 e 24), o saldo do Inter vem zerado e as duas faturas foram pagas antes de fechar. */

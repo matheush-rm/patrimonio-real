@@ -49,13 +49,14 @@ data class CardBill(
 
     /**
      * Dívida total do cartão. Vale o saldo do banco (limite usado: faturas não pagas + parcelas). A soma das
-     * compras só entra quando ele vem zerado ou ainda está com a fatura que acabou de ser paga.
+     * compras só entra quando ele vem zerado ou ainda está com a fatura que acabou de ser paga
+     * (bate com a dívida estimada + o pagamento; na dúvida, vale o banco).
      */
     val debt: Double
         get() {
             val balance = abs(card.billBalance)
             val stale = recentPayments > 0.01 &&
-                abs(balance - (estimatedDebt + recentPayments)) < abs(balance - estimatedDebt)
+                abs(balance - (estimatedDebt + recentPayments)) <= recentPayments * 0.1
             return if (balance < 0.01 || stale) estimatedDebt else balance
         }
 
