@@ -528,8 +528,10 @@ fun LineChart(
     format: (Double) -> String = { Fmt.money(it) },
     tipTitles: List<String> = labels,
     secondaryLabel: String = "sem aportes",
-    /** Linha extra opcional no balão de cada ponto (ex.: quanto rendeu no mês). */
-    tipExtra: ((Int) -> String?)? = null,
+    /** Linhas extras opcionais no balão de cada ponto (ex.: quanto rendeu no mês). */
+    tipExtra: ((Int) -> List<String>)? = null,
+    /** Espaço reservado para o balão acima do gráfico; aumente se ele tiver mais linhas. */
+    tipSpace: Dp = TIP_SPACE,
 ) {
     if (values.size < 2) return
     val boil = LocalBoil.current
@@ -549,7 +551,7 @@ fun LineChart(
     val sec = secondary?.takeIf { it.size == values.size }
     Column(modifier) {
         Canvas(
-            Modifier.fillMaxWidth().height(height + TIP_SPACE).chartTouch(sel, values.size) { x, w ->
+            Modifier.fillMaxWidth().height(height + tipSpace).chartTouch(sel, values.size) { x, w ->
                 kotlin.math.round((x - padPx) / ((w - padPx * 2) / (values.size - 1))).toInt()
             }
         ) {
@@ -560,7 +562,7 @@ fun LineChart(
             val span = (max - min).takeIf { it > 1e-6 } ?: 1.0
             val pad = padPx
             val stepX = (size.width - pad * 2) / (values.size - 1)
-            val top = TIP_SPACE.toPx() + 6.dp.toPx()
+            val top = tipSpace.toPx() + 6.dp.toPx()
             val h = size.height - top - 10.dp.toPx()
             fun pt(list: List<Double>, i: Int) = Offset(pad + i * stepX, top + h - ((list[i] - min) / span * h).toFloat())
             for (g in 0..2) {
@@ -621,7 +623,7 @@ fun LineChart(
                 val lines = buildList {
                     add(format(values[shown]) to tipFg)
                     sec?.let { s -> add("${format(s[shown])} $secondaryLabel" to tipFg.copy(alpha = 0.7f)) }
-                    tipExtra?.invoke(shown)?.let { add(it to tipFg.copy(alpha = 0.7f)) }
+                    tipExtra?.invoke(shown)?.forEach { add(it to tipFg.copy(alpha = 0.7f)) }
                 }
                 drawTooltip(measurer, p.x, tipTitles.getOrElse(shown) { "" }, lines, tipBg, tipFg, appear, f)
             }

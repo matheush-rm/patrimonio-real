@@ -103,6 +103,7 @@ import com.matheus.patrimonio.ui.theme.Positive
 import com.matheus.patrimonio.ui.theme.Teal
 import com.matheus.patrimonio.ui.theme.Warning
 import java.time.YearMonth
+import kotlin.math.abs
 import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -274,7 +275,8 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
         "Reserva", Icons.Filled.Savings, index = index,
         info = "Tudo que você marcou como reserva em Contas (contas, caixinhas, porquinho).\n" +
             "O rendimento é bruto e usa a taxa de cada aplicação e o CDI do dia.\n" +
-            "No gráfico, o rendimento de cada mês é estimado com a taxa de hoje sobre o saldo do mês anterior." +
+            "No gráfico, o rendimento de cada mês é estimado com a taxa de hoje sobre o saldo do mês anterior.\n" +
+            "Creditado é o que entrou menos o que saiu da reserva no mês, sem contar o rendimento." +
             (if (d.reserve - d.reserveNet > 0.5) "\nSe resgatar hoje, líquido de IR: ${Fmt.money(d.reserveNet, hide)}." else ""),
     ) {
         AnimatedAmount(d.reserve, { Fmt.money(it, hide) }, MoneyMid)
@@ -329,7 +331,14 @@ private fun ReserveCard(d: Dashboard, hide: Boolean, index: Int) {
                 labels = d.reserveHistory.map { Fmt.month(it.month) },
                 format = { Fmt.money(it, hide) },
                 tipTitles = d.reserveHistory.map { Fmt.monthYear(it.month) + if (it.partial) " (até hoje)" else "" },
-                tipExtra = { i -> d.reserveHistoryYield.getOrNull(i)?.let { "${Fmt.signed(it, hide)} de rendimento" } },
+                tipExtra = { i ->
+                    listOfNotNull(
+                        d.reserveHistoryYield.getOrNull(i)?.let { "${Fmt.signed(it, hide)} de rendimento" },
+                        // Menos de meio centavo é sobra de arredondamento: mostra +R$ 0,00, não −R$ 0,00
+                        d.reserveHistoryCredited.getOrNull(i)?.let { "${Fmt.signed(if (abs(it) < 0.005) 0.0 else it, hide)} creditado" },
+                    )
+                },
+                tipSpace = 84.dp,
             )
             Spacer(Modifier.height(8.dp))
             Text("Rendimento por mês", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

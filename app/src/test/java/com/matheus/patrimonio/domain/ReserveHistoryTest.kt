@@ -63,4 +63,36 @@ class ReserveHistoryTest {
         // Em novembro: 7.000 na caixinha + 3.000 na antiga
         assertEquals(10_000.0, d.reserveHistory.first { it.month == YearMonth.of(2026, 11) }.value, 1e-6)
     }
+
+    private fun withFlows(windowStart: String) = FinanceCalculator.compute(
+        SyncData(
+            fetchedAt = "x", windowStart = windowStart,
+            sources = listOf(Source("a", "i", "Nubank", "Caixinha", SourceKind.INVESTMENT, 10_000.0)),
+            flows = listOf(Flow("a", "2026-10-10", 2_000.0), Flow("a", "2026-11-05", 500.0), Flow("a", "2026-11-20", -1_500.0)),
+            cdiAnnual = 12.0,
+        ),
+        LocalState(), LocalDate.of(2026, 12, 17),
+    )
+
+    @Test fun credited_isDepositsMinusWithdrawalsWithoutYield() {
+        val d = withFlows("2026-06-01")
+        val credited = d.reserveHistory.map { it.month }.zip(d.reserveHistoryCredited).toMap()
+        assertEquals(d.reserveHistory.size, d.reserveHistoryCredited.size)
+        assertEquals(0.0, credited[YearMonth.of(2026, 6)]!!, 1e-6)
+        assertEquals(2_000.0, credited[YearMonth.of(2026, 10)]!!, 1e-6)
+        assertEquals(-1_000.0, credited[YearMonth.of(2026, 11)]!!, 1e-6)
+        // Saldo final = saldo anterior + rendimento + creditado, também no mês atual
+        for (i in 1..d.reserveHistory.lastIndex) {
+            assertEquals(
+                d.reserveHistory[i].value,
+                d.reserveHistory[i - 1].value + d.reserveHistoryYield[i] + d.reserveHistoryCredited[i]!!, 1e-6,
+            )
+        }
+    }
+
+    @Test fun credited_unknownWhenFirstMonthIsPartial() {
+        val d = withFlows("2026-10-05")
+        assertEquals(null, d.reserveHistoryCredited.first())
+        assertEquals(-1_000.0, d.reserveHistoryCredited[1]!!, 1e-6)
+    }
 }

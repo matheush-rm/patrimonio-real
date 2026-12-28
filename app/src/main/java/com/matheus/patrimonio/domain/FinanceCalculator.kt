@@ -73,6 +73,11 @@ data class Dashboard(
     val reserveHistory: List<MonthPoint>,
     /** Rendimento estimado em cada mês de [reserveHistory] (mesma ordem; o mês atual é até hoje). */
     val reserveHistoryYield: List<Double>,
+    /**
+     * Creditado em cada mês de [reserveHistory]: aportes − resgates, ou seja, quanto o saldo mudou sem contar o rendimento.
+     * Nulo se o saldo do fim do mês anterior não é conhecido.
+     */
+    val reserveHistoryCredited: List<Double?>,
     val avgMonthlyGrowthRate: Double?,
     val avgMonthlyIncrease: Double?,
     val currentMonthChange: Double?,
@@ -275,17 +280,30 @@ object FinanceCalculator {
         val pastMonths = (6 downTo 1).map { currentMonth.minusMonths(it.toLong()) }
         val past = ReserveHistory.rebuild(reserveViews, sync.flows, today, windowStart)
 
-        val history = pastMonths.mapNotNull { ym ->
+        fun closingBalance(ym: YearMonth): Double {
             val end = ym.atEndOfMonth()
-            if (end.isBefore(windowStart)) return@mapNotNull null
             val snap = snapshots.filter { (d, _) -> !d.isAfter(end) && !d.isBefore(end.minusDays(3)) }
                 .maxByOrNull { it.first }?.second?.reserve
-            MonthPoint(ym, snap ?: past.balanceAt(end))
-        } + MonthPoint(currentMonth, reserve, partial = true)
+            return snap ?: past.balanceAt(end)
+        }
+
+        val history = pastMonths.filterNot { it.atEndOfMonth().isBefore(windowStart) }
+            .map { MonthPoint(it, closingBalance(it)) } + MonthPoint(currentMonth, reserve, partial = true)
 
         // Rendimento de cada mês: somado dia a dia sobre o saldo reconstruído (aportes e
         // resgates no meio do mês contam). Ainda é estimativa: usa a taxa de hoje.
         val historyYield = history.map { pt -> if (pt.partial) yieldToDate else past.yieldIn(pt.month) }
+
+        // Creditado = saldo final − saldo final do mês anterior − rendimento. No primeiro mês só dá para saber
+        // se a janela de dados cobre o mês inteiro.
+        val historyCredited = history.mapIndexed { i, pt ->
+            val before = when {
+                i > 0 -> history[i - 1].value
+                !pt.month.atDay(1).isBefore(windowStart) -> closingBalance(pt.month.minusMonths(1))
+                else -> null
+            }
+            before?.let { pt.value - it - historyYield[i] }
+        }
 
         val completed = history.filterNot { it.partial }
         val diffs = completed.zipWithNext { a, b -> b.value - a.value }
@@ -381,6 +399,7 @@ object FinanceCalculator {
             annualYieldRate = annualRate,
             reserveHistory = history,
             reserveHistoryYield = historyYield,
+            reserveHistoryCredited = historyCredited,
             avgMonthlyGrowthRate = avgGrowth,
             avgMonthlyIncrease = avgIncrease,
             currentMonthChange = currentMonthChange,
