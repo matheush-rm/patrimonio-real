@@ -49,15 +49,28 @@ data class CardBill(
 
     /**
      * Dívida total do cartão. Vale o saldo do banco (limite usado: faturas não pagas + parcelas). A soma das
-     * compras só entra quando ele vem zerado ou ainda está com a fatura que acabou de ser paga
-     * (bate com a dívida estimada + o pagamento; na dúvida, vale o banco).
+     * compras entra quando ele ainda está com a fatura que acabou de ser paga (bate com a dívida estimada +
+     * o pagamento; na dúvida, vale o banco). Saldo zerado: o menor entre limite usado e a soma das compras.
      */
     val debt: Double
         get() {
             val balance = abs(card.billBalance)
             val stale = recentPayments > 0.01 &&
                 abs(balance - (estimatedDebt + recentPayments)) <= recentPayments * 0.1
-            return if (balance < 0.01 || stale) estimatedDebt else balance
+            if (stale) return estimatedDebt
+            if (balance >= 0.01) return balance
+            // Banco sem saldo (ex.: Inter): o limite usado é a dívida real; a estimativa pelas compras
+            // pode sobrar uma parcela já paga quando falta o dia de fechamento. Fica com o menor.
+            val used = limitUsed ?: return estimatedDebt
+            return if (estimatedDebt < 0.01) used else min(used, estimatedDebt)
+        }
+
+    /** Limite total − disponível, quando o banco manda os dois. */
+    private val limitUsed: Double?
+        get() {
+            val limit = card.creditLimit ?: return null
+            val available = card.available ?: return null
+            return (limit - available).takeIf { it > 0.01 }
         }
 
     /** Falta pagar agora, sem as parcelas futuras. */

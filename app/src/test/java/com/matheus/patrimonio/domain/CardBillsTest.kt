@@ -103,4 +103,20 @@ class CardBillsTest {
         assertEquals(listOf(p2), b.upcoming.first().parts.single().txs)
         assertEquals(listOf(p2), b.all.parts.single().txs)
     }
+
+    @Test fun zeroBankBalance_usesLimitUsed_whenEstimateCountsAPaidInstallment() {
+        // Inter: saldo 0, sem dia de fechamento; 10x de 349,90, 2 pagas; limite usado = 8 parcelas
+        val inter = CardInfo("i", "Inter", "GOLD", creditLimit = 3_190.83, available = 391.63, billBalance = 0.0, dueDate = "2027-01-01")
+        val b = CardBillsCalc.compute(
+            SyncData(
+                fetchedAt = "", windowStart = "2026-06-01", cards = listOf(inter),
+                cardTxs = listOf(
+                    Tx("2026-11-06", 349.9, "cp parc shopping", "i", "Shopping", installmentNumber = 1, totalInstallments = 10),
+                    Tx("2026-12-02", 349.9, "cp parc shopping", "i", "Shopping", installmentNumber = 2, totalInstallments = 10),
+                ),
+            ),
+            LocalDate.of(2026, 12, 27),
+        )!!
+        assertEquals(2_799.2, b.debt, 0.01)
+    }
 }

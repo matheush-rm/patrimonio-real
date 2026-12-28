@@ -24,6 +24,13 @@ class PluggyException(val code: Int, message: String) : Exception(message)
     val balanceCloseDate: String? = null,
     val balanceDueDate: String? = null,
 )
+/** Fatura de cartão (GET /bills). Alguns bancos (ex.: Inter) só informam o fechamento por aqui. */
+@Serializable data class PBill(
+    val id: String,
+    val dueDate: String? = null,
+    val billClosingDate: String? = null,
+    val totalAmount: Double? = null,
+)
 @Serializable data class PAccount(
     val id: String,
     val type: String? = null,

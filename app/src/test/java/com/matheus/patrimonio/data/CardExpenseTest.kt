@@ -34,4 +34,14 @@ class CardExpenseTest {
     @Test fun refundIsNegative() {
         assertEquals(-50.0, SyncService.cardExpense(tx(-50.0, "Estorno loja", op = "ESTORNO"), "c")!!.amount, 1e-9)
     }
+
+    @Test fun latestBillClose_takesNewestBill_keepingTheUtcDay() {
+        val bills = listOf(
+            PBill("a", dueDate = "2026-12-01T00:00:00.000Z", billClosingDate = "2026-11-23T00:00:00.000Z"),
+            PBill("b", dueDate = "2027-01-01T00:00:00.000Z", billClosingDate = "2026-12-23T00:00:00.000Z"),
+            PBill("c", dueDate = "2027-02-01T00:00:00.000Z"),
+        )
+        assertEquals(java.time.LocalDate.of(2026, 12, 23), SyncService.latestBillClose(bills))
+        assertNull(SyncService.latestBillClose(emptyList()))
+    }
 }

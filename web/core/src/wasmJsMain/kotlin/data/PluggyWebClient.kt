@@ -141,6 +141,10 @@ class PluggyClient(private val creds: Credentials) {
         return out.distinctBy { it.id }
     }
 
+    /** Faturas do cartão, com data de fechamento e vencimento. */
+    suspend fun bills(accountId: String): List<PBill> =
+        allPages(PBill.serializer()) { p -> "/bills?accountId=$accountId&page=$p" }
+
     suspend fun investmentTransactions(investmentId: String): List<PInvTx> =
         allPages(PInvTx.serializer()) { p -> "/investments/$investmentId/transactions?pageSize=500&page=$p" }
 

@@ -84,6 +84,12 @@ object SyncService {
      * Na Nubank as movimentações costumam vir como TRANSFER, às vezes sem movementType
      * e com netAmount zerado; antes isso era descartado e os aportes/resgates antigos sumiam.
      */
+    /** Fechamento da fatura mais recente, para o cartão que não manda o fechamento na conta. */
+    internal fun latestBillClose(bills: List<PBill>): LocalDate? =
+        bills.filter { it.billClosingDate != null }.maxByOrNull { it.dueDate.orEmpty() }
+            // Vem como meia-noite UTC: converter para o fuso daria o dia anterior
+            ?.let { runCatching { LocalDate.parse(it.billClosingDate!!.take(10)) }.getOrNull() }
+
     internal fun investmentFlow(t: PInvTx, sourceId: String): Flow? {
         val date = toLocalDate(t.date) ?: toLocalDate(t.tradeDate) ?: return null
         val raw = listOfNotNull(t.netAmount, t.amount).firstOrNull { abs(it) > 0.005 }
@@ -208,7 +214,8 @@ object SyncService {
                         creditLimit = a.creditData?.creditLimit,
                         available = a.creditData?.availableCreditLimit,
                         billBalance = abs(a.balance ?: 0.0),
-                        closeDate = toLocalDate(a.creditData?.balanceCloseDate)?.toString(),
+                        closeDate = (toLocalDate(a.creditData?.balanceCloseDate)
+                            ?: latestBillClose(runCatching { client.bills(a.id) }.getOrDefault(emptyList())))?.toString(),
                         dueDate = toLocalDate(a.creditData?.balanceDueDate)?.toString(),
                     )
                     val txs = client.transactions(a.id, windowStart, to)
